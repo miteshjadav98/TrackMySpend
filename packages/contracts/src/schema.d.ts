@@ -305,6 +305,24 @@ export interface paths {
         patch: operations["update_account_api_v1_accounts__account_id__patch"];
         trace?: never;
     };
+    "/api/v1/credit-card-bills": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Bills */
+        get: operations["list_bills_api_v1_credit_card_bills_get"];
+        put?: never;
+        /** Create Bill */
+        post: operations["create_bill_api_v1_credit_card_bills_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/friends": {
         parameters: {
             query?: never;
@@ -1307,6 +1325,78 @@ export interface components {
              * Format: date-time
              */
             lastMessageAt: string;
+        };
+        /** CreditCardBillCreate */
+        CreditCardBillCreate: {
+            /**
+             * Accountid
+             * Format: uuid
+             */
+            accountId: string;
+            /**
+             * Periodstart
+             * Format: date
+             */
+            periodStart: string;
+            /**
+             * Periodend
+             * Format: date
+             */
+            periodEnd: string;
+            /**
+             * Statementdate
+             * Format: date
+             */
+            statementDate: string;
+            /**
+             * Duedate
+             * Format: date
+             */
+            dueDate: string;
+            /** Totaldue */
+            totalDue: number | string;
+            /** Minimumdue */
+            minimumDue?: number | string | null;
+        };
+        /** CreditCardBillView */
+        CreditCardBillView: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Accountid
+             * Format: uuid
+             */
+            accountId: string;
+            /**
+             * Periodstart
+             * Format: date
+             */
+            periodStart: string;
+            /**
+             * Periodend
+             * Format: date
+             */
+            periodEnd: string;
+            /**
+             * Statementdate
+             * Format: date
+             */
+            statementDate: string;
+            /**
+             * Duedate
+             * Format: date
+             */
+            dueDate: string;
+            totalDue: components["schemas"]["MoneyAmount"];
+            minimumDue: components["schemas"]["MoneyAmount"] | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "open" | "overdue";
         };
         /** CurrencyPosition */
         CurrencyPosition: {
@@ -3345,6 +3435,70 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AccountBalanceView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_bills_api_v1_credit_card_bills_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreditCardBillView"][];
+                };
+            };
+        };
+    };
+    create_bill_api_v1_credit_card_bills_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "idempotency-key"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreditCardBillCreate"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreditCardBillView"];
+                };
+            };
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreditCardBillView"];
                 };
             };
             /** @description Validation Error */

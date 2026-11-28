@@ -8,7 +8,7 @@ plans; User stories → Bills and debt.
 
 **Blocked by:** 01
 
-**Status:** ready-for-agent
+**Status:** in progress on `phase-6/t03-credit-card-bills`
 
 - [ ] A user can create, view, update and delete a bill for their credit-card account with statement
   period/date, due date, total due and optional minimum due; currency comes from the card.
@@ -31,3 +31,7 @@ plans; User stories → Bills and debt.
 
 Recording a bill is a liability reminder, not a ledger movement. Purchases already changed the card
 amount owed; the payment transfer changes it again in the opposite direction.
+
+The first implementation adds audited, idempotent bill creation and a user-scoped list. Amounts
+use the card currency. The account row lock serializes overlapping submissions and changes to
+the account kind. Bill edits, deletion, transfer allocation and the Accounts UI are still pending.
