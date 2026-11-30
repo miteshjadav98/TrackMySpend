@@ -23,10 +23,12 @@ from finance_core.interactions import (
     TransactionListInteraction,
     TransactionsSavedInteraction,
 )
-from finance_core.money import find_amounts
+from finance_core.money import find_amounts, has_unsupported_fraction
 from finance_core.reports.schemas import CurrencySummary, PeriodView, SpendingSummary
 from finance_core.schemas import MoneyAmount
 from finance_core.transactions.schemas import PAYMENT_METHOD_LABELS, TransactionView
+from finance_core.users.context import AssistantLanguage
+from finance_core.workflows.chat_language import chat_copy
 
 DEFAULT_SUGGESTIONS = [
     SuggestedPrompt(label="Add an expense", prompt="I spent ₹", mode="prefill", icon="plus"),
@@ -140,6 +142,7 @@ def compose_saved(
     unmatched_accounts: Sequence[str] = (),
     shared: Sequence[dict[str, Any]] = (),
     added_friends: Sequence[str] = (),
+    language: AssistantLanguage = "english",
 ) -> tuple[str, list[Interaction]]:
     views = [TransactionView.model_validate(item) for item in saved]
     shared_views = [SharedExpenseView.model_validate(item) for item in shared]
@@ -177,6 +180,12 @@ def compose_saved(
     else:
         items = [_summary_item(tx, shared_by_id) for tx in views]
         text = f"Saved {len(views)} transactions: {_join(items)}."
+    if language != "english" and views and not shared_views:
+        text = (
+            chat_copy(language, "saved_one").format(amount=views[0].amount_formatted)
+            if len(views) == 1
+            else chat_copy(language, "saved_list").format(count=len(views))
+        )
     for tx in by_rule:
         text += " " + _merchant_rule_note(tx)
     if added_friends:
@@ -212,9 +221,17 @@ def _currency_sentence(cs: CurrencySummary, label: str) -> str:
 
 
 def compose_summary(
-    summary_data: dict[str, Any], focus: dict[str, Any] | None, *, interaction_id: str
+    summary_data: dict[str, Any],
+    focus: dict[str, Any] | None,
+    *,
+    interaction_id: str,
+    language: AssistantLanguage = "english",
 ) -> tuple[str, list[Interaction]]:
     summary = SpendingSummary.model_validate(summary_data)
+    if language != "english":
+        return chat_copy(language, "summary_ready"), [
+            SummaryInteraction(id=interaction_id, summary=summary)
+        ]
     label = summary.period.label
     if summary.transaction_count == 0:
         text = (
@@ -250,7 +267,7 @@ def compose_summary(
 
 
 def compose_search(
-    results: dict[str, Any], *, interaction_id: str
+    results: dict[str, Any], *, interaction_id: str, language: AssistantLanguage = "english"
 ) -> tuple[str, list[Interaction]]:
     items = [TransactionView.model_validate(item) for item in results.get("items", [])]
     period = PeriodView.model_validate(results["period"]) if results.get("period") else None
@@ -267,6 +284,8 @@ def compose_search(
         )
     else:
         text = f"Here are {len(items)} {title.lower()}{when}."
+    if language != "english":
+        text = chat_copy(language, "search_ready" if items else "search_empty")
     card = TransactionListInteraction(
         id=interaction_id,
         title=title,
@@ -288,7 +307,11 @@ def reply_is_grounded(reply: str, user_text: str) -> bool:
     invented. The caller then falls back to a canned reply.
     """
     allowed = _ALLOWED_REPLY_AMOUNTS | {m.value for m in find_amounts(user_text)}
-    return bool(reply.strip()) and all(m.value in allowed for m in find_amounts(reply))
+    return (
+        bool(reply.strip())
+        and not has_unsupported_fraction(reply)
+        and all(m.value in allowed for m in find_amounts(reply))
+    )
 
 
 STATIC_REPLIES: dict[str, str] = {

@@ -41,6 +41,14 @@ def _history_messages(history: Sequence[HistoryItem]) -> list[BaseMessage]:
     return messages
 
 
+def _understand_language_prompt(request: UnderstandRequest) -> str | None:
+    if request.assistant_language != "english" or any(
+        "\u0900" <= char <= "\u097f" or "\u0a80" <= char <= "\u0aff" for char in request.text
+    ):
+        return "understand_indian_v1"
+    return None
+
+
 def render_understand_prompt(request: UnderstandRequest) -> str:
     expense = ", ".join(f"{c.slug}: {c.name}" for c in request.categories if c.kind == "expense")
     income = ", ".join(f"{c.slug}: {c.name}" for c in request.categories if c.kind == "income")
@@ -52,7 +60,7 @@ def render_understand_prompt(request: UnderstandRequest) -> str:
             field=request.pending.field,
             options_line=f"Options offered: {options}." if options else "",
         )
-    return prompts.load(prompts.UNDERSTAND_PROMPT_VERSION).format(
+    prompt = prompts.load(prompts.UNDERSTAND_PROMPT_VERSION).format(
         today_long=request.today.strftime("%A, %d %B %Y"),
         today_iso=request.today.isoformat(),
         timezone=request.timezone,
@@ -63,6 +71,11 @@ def render_understand_prompt(request: UnderstandRequest) -> str:
         friends=", ".join(request.friends) or "(none yet)",
         pending_block=pending_block,
     )
+    if language_prompt := _understand_language_prompt(request):
+        prompt += prompts.load(language_prompt).format(
+            assistant_language=request.assistant_language
+        )
+    return prompt
 
 
 def _usage(message: Any) -> dict[str, Any]:
@@ -124,7 +137,14 @@ class GeminiLLMClient:
             "llm understand",
             extra={
                 "llmModel": self._understand_model,
-                "promptVersion": prompts.UNDERSTAND_PROMPT_VERSION,
+                "promptVersion": "+".join(
+                    part
+                    for part in (
+                        prompts.UNDERSTAND_PROMPT_VERSION,
+                        _understand_language_prompt(request),
+                    )
+                    if part
+                ),
                 "latencyMs": latency_ms,
                 "intent": parsed.intent,
                 "transactionCount": len(parsed.transactions),

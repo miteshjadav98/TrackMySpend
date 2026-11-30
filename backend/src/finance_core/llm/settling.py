@@ -123,6 +123,14 @@ def _friend_said(name: str, friend_names: Sequence[str]) -> str | None:
 
 def read_balance_question(text: str, friend_names: Sequence[str] = ()) -> BalanceSpec | None:
     """The balance question in `text`: one friend, or every friend when none is named."""
+    for name in friend_names:
+        if re.search(
+            rf"(?<!\w){re.escape(name)}\s+(?:se\s+mujhe\s+kitna\s+lena\s+hai"
+            r"|પાસેથી\s+મારે\s+કેટલા\s+રૂપિયા\s+લેવાના\s+છે)(?=$|[\s.!?।])",
+            text,
+            _I,
+        ):
+            return BalanceSpec(friend=name)
     for pattern in _BALANCE_OF_ONE:
         if match := pattern.search(text):
             return BalanceSpec(friend=_friend_said(match.group("name"), friend_names))

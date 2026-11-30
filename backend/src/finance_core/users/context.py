@@ -3,8 +3,11 @@ from __future__ import annotations
 import uuid
 from dataclasses import dataclass
 from datetime import date
+from typing import Literal
 
 from finance_core.clock import Clock, today_in
+
+AssistantLanguage = Literal["english", "hinglish", "gujarati"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -19,6 +22,7 @@ class UserContext:
     base_currency: str
     timezone: str
     locale: str
+    assistant_language: AssistantLanguage = "english"
 
     def today(self, clock: Clock) -> date:
         return today_in(clock, self.timezone)

@@ -25,6 +25,8 @@ from finance_core.money import (
 )
 from finance_core.schemas import MoneyAmount
 from finance_core.transactions.schemas import PAYMENT_METHOD_LABELS
+from finance_core.users.context import AssistantLanguage
+from finance_core.workflows.chat_language import chat_copy
 from finance_core.workflows.drafts import Issue, TransactionDraft
 
 _COMMON_CURRENCIES = ("INR", "USD", "EUR", "GBP", "AED", "SGD")
@@ -90,6 +92,7 @@ def build_question(
     account_options: list[AccountView] | None = None,
     friend_options: list[FriendView] | None = None,
     notice: str | None = None,
+    language: AssistantLanguage = "english",
 ) -> ClarificationInteraction | ConfirmationInteraction:
     interaction_id = f"q-{draft.id[:8]}-{issue.field}-{round_number}"
     what = _what(draft)
@@ -107,12 +110,17 @@ def build_question(
 
     if issue.field == "amount_confirm":
         for_what = f" for {what}" if what else ""
+        message = (
+            f"Just to confirm: was it {amount_text}{for_what}?"
+            if language == "english"
+            else chat_copy(language, "amount_confirm").format(amount=amount_text)
+        )
         return ConfirmationInteraction(
             id=interaction_id,
-            message=f"{prefix}Just to confirm: was it {amount_text}{for_what}?",
+            message=prefix + message,
             reason="amount_unverified",
-            confirm_label="Yes, that's right",
-            cancel_label="No, change it",
+            confirm_label=chat_copy(language, "amount_yes"),
+            cancel_label=chat_copy(language, "amount_no"),
             drafts=[draft_preview],
         )
 
@@ -130,6 +138,14 @@ def build_question(
             message = f"How much did you spend on {what}?"
         else:
             message = "What was the amount?"
+        if language != "english":
+            message = (
+                chat_copy(language, "amount_precision").format(
+                    currency=currency, places=exponent(currency)
+                )
+                if issue.reason == "precision" and currency in CURRENCY_EXPONENTS
+                else chat_copy(language, "amount_question")
+            )
         return ClarificationInteraction(
             message=prefix + message,
             field="amount",
@@ -141,8 +157,13 @@ def build_question(
 
     if issue.field == "currency":
         choices = [base_currency, *(c for c in _COMMON_CURRENCIES if c != base_currency)]
+        message = (
+            f"I can't record {draft.currency} yet. Which currency was this in?"
+            if language == "english"
+            else chat_copy(language, "currency_question")
+        )
         return ClarificationInteraction(
-            message=f"{prefix}I can't record {draft.currency} yet. Which currency was this in?",
+            message=prefix + message,
             field="currency",
             input_kind="single_select",
             options=[Option(label=code, value=code) for code in choices],
@@ -153,16 +174,27 @@ def build_question(
 
     if issue.field == "type":
         subject = f"{amount_text} for {what}" if what and amount_text else (amount_text or "this")
+        message = (
+            f"Was {subject} money you spent or money you received?"
+            if language == "english"
+            else chat_copy(language, "type_question")
+        )
         return ClarificationInteraction(
-            message=f"{prefix}Was {subject} money you spent or money you received?",
+            message=prefix + message,
             field="type",
             input_kind="single_select",
             options=[
                 Option(
-                    label="Expense", value="expense", description="Money out", icon="arrow-up-right"
+                    label=chat_copy(language, "expense"),
+                    value="expense",
+                    description="Money out" if language == "english" else None,
+                    icon="arrow-up-right",
                 ),
                 Option(
-                    label="Income", value="income", description="Money in", icon="arrow-down-left"
+                    label=chat_copy(language, "income"),
+                    value="income",
+                    description="Money in" if language == "english" else None,
+                    icon="arrow-down-left",
                 ),
             ],
             **common,
@@ -170,8 +202,13 @@ def build_question(
 
     if issue.field == "category":
         subject = what or (f"this {draft.type}" if draft.type else "this")
+        message = (
+            f"Which category fits {subject}?"
+            if language == "english"
+            else chat_copy(language, "category_question")
+        )
         return ClarificationInteraction(
-            message=f"{prefix}Which category fits {subject}?",
+            message=prefix + message,
             field="category",
             input_kind="single_select",
             options=[Option(label=c.name, value=c.slug, icon=c.icon) for c in category_options],
@@ -202,6 +239,8 @@ def build_question(
         message = f"Which day do you mean by “{draft.date_text}”?"
     else:
         message = "Which day was this?"
+    if language != "english":
+        message = chat_copy(language, "date_question")
     return ClarificationInteraction(
         message=prefix + message,
         field="date",

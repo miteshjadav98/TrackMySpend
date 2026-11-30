@@ -27,6 +27,7 @@ async def test_register_normalises_email_and_sets_a_safe_cookie(client: httpx.As
         "baseCurrency": "INR",
         "timezone": "Asia/Kolkata",
         "locale": "en-IN",
+        "assistantLanguage": "english",
     }
 
 

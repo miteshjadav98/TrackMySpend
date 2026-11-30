@@ -7705,6 +7705,22 @@
               }
             ],
             "title": "Locale"
+          },
+          "assistantLanguage": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "english",
+                  "hinglish",
+                  "gujarati"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Assistantlanguage"
           }
         },
         "additionalProperties": false,
@@ -7724,13 +7740,24 @@
           "locale": {
             "type": "string",
             "title": "Locale"
+          },
+          "assistantLanguage": {
+            "type": "string",
+            "enum": [
+              "english",
+              "hinglish",
+              "gujarati"
+            ],
+            "title": "Assistantlanguage",
+            "default": "english"
           }
         },
         "type": "object",
         "required": [
           "baseCurrency",
           "timezone",
-          "locale"
+          "locale",
+          "assistantLanguage"
         ],
         "title": "ProfileView"
       },

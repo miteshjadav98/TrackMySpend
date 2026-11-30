@@ -4,7 +4,7 @@ import type { CurrencyReport, MeView, MoneyAmount, ReportOverview } from "@money
 
 const profile: MeView = {
   user: { id: "01940000-0000-7000-8000-000000000001", email: "reports@example.test", displayName: "Report tester", createdAt: "2026-11-01T00:00:00Z" },
-  profile: { baseCurrency: "INR", timezone: "Asia/Kolkata", locale: "en-IN" },
+  profile: { baseCurrency: "INR", timezone: "Asia/Kolkata", locale: "en-IN", assistantLanguage: "english" },
 };
 
 export function money(currency: string, amountMinor: number, formatted: string): MoneyAmount {
