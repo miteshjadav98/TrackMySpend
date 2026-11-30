@@ -116,6 +116,167 @@ def chat_copy(language: AssistantLanguage, key: str) -> str:
     return _COPY[key][{"english": 0, "hinglish": 1, "gujarati": 2}[language]]
 
 
+_COPY.update(
+    {
+        "which_friend": (
+            "Which {name} do you mean?",
+            "Aap kis {name} ki baat kar rahe hain?",
+            "તમે કયા {name}ની વાત કરો છો?",
+        ),
+        "add_friend": (
+            "Add {name} as a new friend?",
+            "Kya {name} ko naya friend bana kar add karoon?",
+            "શું {name}ને નવા મિત્ર તરીકે ઉમેરું?",
+        ),
+        "confirm_friend": ("Yes, add {name}", "Haan, {name} ko add karein", "હા, {name}ને ઉમેરો"),
+        "payer_question": (
+            "A bill {name} paid can only be split between you and the friend who paid. What should I do?",
+            "{name} ka bill sirf aap dono ke beech baant sakte hain. Kya karoon?",
+            "{name}એ ચૂકવેલું બિલ ફક્ત તમારા બંને વચ્ચે વહેંચી શકાય છે. શું કરું?",
+        ),
+        "payer_self": (
+            "I paid it, split with everyone",
+            "Maine pay kiya, sab mein baantein",
+            "મેં ચૂકવ્યું, બધા વચ્ચે વહેંચો",
+        ),
+        "payer_only": (
+            "Split only between me and {name}",
+            "Sirf mere aur {name} ke beech baantein",
+            "ફક્ત મારા અને {name} વચ્ચે વહેંચો",
+        ),
+        "split_question": (
+            "What did each of you have?",
+            "Har kisi ka hissa kitna tha?",
+            "દરેકનો હિસ્સો કેટલો હતો?",
+        ),
+        "split_mismatch": (
+            "Those add up to {shown}, but the total is {total}. What did each of you have?",
+            "Inka jod {shown} hai, jabki total {total} hai. Har kisi ka hissa kitna tha?",
+            "આ હિસ્સાઓનો સરવાળો {shown} છે, જ્યારે કુલ {total} છે. દરેકનો હિસ્સો કેટલો હતો?",
+        ),
+        "split_equal": ("Split it equally", "Barabar baantein", "સરખા ભાગે વહેંચો"),
+        "split_example": (
+            "e.g. I had 400, {name} 600",
+            "Jaise mera 400, {name} ka 600",
+            "જેમ કે મારો 400, {name}નો 600",
+        ),
+        "same_account": (
+            "The money can't go to the account it came from.",
+            "Dono accounts alag hone chahiye.",
+            "બંને ખાતાં અલગ હોવા જોઈએ.",
+        ),
+        "unknown_account": (
+            "I couldn't tell which of your accounts “{name}” is.",
+            "“{name}” aapke kis account ka naam hai, yeh clear nahi hai.",
+            "“{name}” તમારું કયું ખાતું છે તે સમજાયું નહીં.",
+        ),
+        "source_account": (
+            "Which account did {amount} come from?",
+            "{amount} kis account se aaye?",
+            "{amount} કયા ખાતામાંથી આવ્યા?",
+        ),
+        "target_account": (
+            "Which account did {amount} go to?",
+            "{amount} kis account mein gaye?",
+            "{amount} કયા ખાતામાં ગયા?",
+        ),
+        "the_money": ("the money", "paise", "પૈસા"),
+        "account_example": (
+            "Or type a new account name",
+            "Ya naye account ka naam likhein",
+            "અથવા નવા ખાતાનું નામ લખો",
+        ),
+        "shared_saved": (
+            "Saved {amount} shared expense.",
+            "{amount} ka shared kharcha save ho gaya.",
+            "{amount}નો વહેંચાયેલો ખર્ચ સાચવ્યો.",
+        ),
+        "shares": (
+            "{name} paid. Shares: {shares}.",
+            "{name} ne pay kiya. Hisse: {shares}.",
+            "{name}એ ચૂકવ્યું. હિસ્સા: {shares}.",
+        ),
+        "you": ("You", "Aap", "તમે"),
+        "added_friends": (
+            "I added {names} to your friends.",
+            "{names} ko aapke friends mein add kiya.",
+            "{names}ને તમારા મિત્રોમાં ઉમેર્યા.",
+        ),
+        "saved_without_account": (
+            "I couldn't match {names} to one of your accounts, so I saved it without an account.",
+            "{names} aapke kisi account se match nahi hua, isliye bina account ke save kiya.",
+            "{names} તમારા કોઈ ખાતા સાથે મેળ ખાતું નથી, તેથી ખાતા વિના સાચવ્યું.",
+        ),
+        "abandoned": (
+            "I set aside the earlier unfinished entry.",
+            "Pehle ki adhuri entry alag rakh di.",
+            "પહેલાની અધૂરી નોંધ બાજુએ રાખી.",
+        ),
+        "merchant_rule": (
+            "Filed under {category}, as before for {merchant}.",
+            "{merchant} ke liye pehle ki tarah {category} mein rakha.",
+            "{merchant} માટે અગાઉની જેમ {category} હેઠળ મૂક્યું.",
+        ),
+        "friend_owes": (
+            "{name} owes you {amount}.",
+            "{name} se aapko {amount} lene hain.",
+            "{name} પાસેથી તમારે {amount} લેવાના છે.",
+        ),
+        "you_owe": (
+            "You owe {name} {amount}.",
+            "Aapko {name} ko {amount} dene hain.",
+            "તમારે {name}ને {amount} આપવાના છે.",
+        ),
+        "settled": (
+            "You and {name} are settled up.",
+            "Aapka aur {name} ka hisaab barabar hai.",
+            "{name} સાથે તમારો હિસાબ સરભર છે.",
+        ),
+        "all_settled": (
+            "Nobody owes anything: you are settled up with everyone.",
+            "Sabke saath hisaab barabar hai.",
+            "બધા સાથે તમારો હિસાબ સરભર છે.",
+        ),
+        "friend_paid": (
+            "Recorded: {name} paid you {amount}.",
+            "Record kiya: {name} ne aapko {amount} diye.",
+            "નોંધ્યું: {name}એ તમને {amount} ચૂકવ્યા.",
+        ),
+        "you_paid": (
+            "Recorded: you paid {name} {amount}.",
+            "Record kiya: aapne {name} ko {amount} diye.",
+            "નોંધ્યું: તમે {name}ને {amount} ચૂકવ્યા.",
+        ),
+        "settlement_account": ("Account: {name}.", "Account: {name}.", "ખાતું: {name}."),
+        "settlement_exceeded": (
+            "The payment exceeded what was owed, reversing the balance.",
+            "Payment baaki rakam se zyada tha, isliye hisaab ulat gaya.",
+            "ચુકવણી બાકી રકમ કરતાં વધારે હતી, એટલે બાકી હિસાબની દિશા બદલાઈ.",
+        ),
+        "unknown_friend": (
+            "I couldn't find {name}. Add them on the Friends page.",
+            "{name} nahi mile. Friends page par add karein.",
+            "{name} મળ્યા નહીં. તેમને Friends પાનેથી ઉમેરો.",
+        ),
+        "friend_choices": (
+            "Which one do you mean: {names}?",
+            "Inmein se kaun: {names}?",
+            "આમાંથી કોની વાત કરો છો: {names}?",
+        ),
+        "settlement_direction": (
+            "Did they pay you, or did you pay them?",
+            "Unhone aapko pay kiya ya aapne unhe?",
+            "તેમણે તમને ચૂકવ્યું કે તમે તેમને ચૂકવ્યું?",
+        ),
+        "settlement_friend": (
+            "Which friend was that?",
+            "Yeh kaunse friend the?",
+            "આ કયા મિત્ર હતા?",
+        ),
+    }
+)
+
+
 _ERROR_COPY: dict[str, tuple[str, str]] = {
     "cancelled": ("Theek hai, entry save nahi hogi.", "ઠીક છે, આ નોંધ સાચવવામાં આવશે નહીં."),
     "gave_up": (

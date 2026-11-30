@@ -8,20 +8,20 @@ Indian-language text and voice; Testing and release gates.
 
 **Blocked by:** None
 
-**Status:** in progress on `phase-6/t05-indian-language-chat`
+**Status:** implemented and verified for existing chat intents on `phase-6/t05-indian-language-chat`
 
 - [x] Profile supports assistant language `english`, `hinglish` or `gujarati` separately from BCP-47
   formatting locale; Settings explains the distinction.
 - [x] Gujarati digits normalise exactly; a documented bounded vocabulary covers tested lakh/crore,
   hundred/thousand and fractional forms in Latin, Devanagari and Gujarati scripts without guessing
   unsupported ambiguous phrases.
-- [ ] Date, currency, account, friend and merchant extraction preserves code-mixed proper names and
+- [x] Date, currency, account, friend and merchant extraction preserves code-mixed proper names and
   cross-checks model amounts against deterministic normalisation.
-- [ ] Owned translations cover chat status, clarifications, confirmations, save/search/summary
+- [x] Owned translations cover chat status, clarifications, confirmations, save/search/summary
   replies and errors; user data and server-produced amounts are never translated or recalculated.
-- [ ] The offline parser handles the supported high-precision language cases and remains the outage
+- [x] The offline parser handles the supported high-precision language cases and remains the outage
   fallback; unsupported language asks a clarification rather than inventing an amount.
-- [ ] Prompt and typed schemas carry assistant language without allowing the model to change intent,
+- [x] Prompt and typed schemas carry assistant language without allowing the model to change intent,
   amount, currency, account or server-produced financial values in prose.
 - [ ] Unit/eval cases include code-mixed record/search/transfer/share/report/balance/bill/debt
   phrases, Gujarati digits, ambiguous forms and prompt-injection-shaped text.
@@ -53,4 +53,5 @@ exact-money cases, including the card repayment transfers. The raw provider scor
 remains part of Ticket 07.
 
 The existing English live suite passed 59/60 cases and all eight report cases, above its
-90% gate. The final focused chat integration run passed 58 tests.
+90% gate. The final focused chat integration run passed 77 tests after localizing account
+and split questions, shared-expense receipts, and friend balances and settlements.

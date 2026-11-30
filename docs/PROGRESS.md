@@ -341,7 +341,7 @@ Alembic drift checks passed. The migration head is `0022`.
 
 Ticket 04 merged into local `phase-6/integration` at `a5cbf4b`.
 
-### Ticket 05 implementation in progress — 30 November 2026
+### Ticket 05 chat localization verified — 30 November 2026
 
 Users can select English, Hinglish or Gujarati independently of number formatting. Migration
 `0023` defaults existing profiles to English. The existing graph uses the preference for status,
@@ -353,5 +353,7 @@ The backend suite passed 832 tests with two opt-in Gemini tests skipped. Chrome 
 34 browser tests. Web static checks, the webpack production build and migration drift checks
 passed. Five 30-case live multilingual runs passed all 150 combined cases, including all
 95 exact-money cases. The raw provider scored 114/150, with rules fallback on 18 calls.
-Some shared, account, and friend interactions still need localized copy. Full bill and loan
-chat intent coverage is tracked in Ticket 07.
+The English live regression passed 59/60, including all eight report cases. The final
+translation pass covers account and split questions, shared-expense receipts, friend balances
+and settlements. All 77 focused chat integration tests passed after that pass. Full bill
+and loan chat intent coverage is tracked in Ticket 07.

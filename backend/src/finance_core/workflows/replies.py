@@ -80,11 +80,11 @@ def period_phrase(label: str) -> str:
     )
 
 
-def _merchant_rule_note(tx: TransactionView) -> str:
+def _merchant_rule_note(tx: TransactionView, language: AssistantLanguage) -> str:
     """Why a merchant rule chose the category, e.g. "Filed under Office meals, as before for
     Swiggy"."""
     category = tx.category.name if tx.category else ""
-    return f"Filed under {category}, as before for {tx.merchant}."
+    return chat_copy(language, "merchant_rule").format(category=category, merchant=tx.merchant)
 
 
 def _route(tx: TransactionView) -> str:
@@ -115,20 +115,27 @@ def _summary_item(tx: TransactionView, shared_by_id: dict[Any, SharedExpenseView
     return f"{tx.amount_formatted} {what}".strip()
 
 
-def _unmatched_account_note(names: Sequence[str]) -> str:
-    quoted = _join([f"“{name}”" for name in names])
-    return f"I couldn't match {quoted} to one of your accounts, so I saved it without an account."
+def _unmatched_account_note(names: Sequence[str], language: AssistantLanguage) -> str:
+    items = [f"“{name}”" for name in names]
+    return chat_copy(language, "saved_without_account").format(
+        names=_join(items) if language == "english" else ", ".join(items)
+    )
 
 
-def _shared_note(expense: SharedExpenseView) -> str:
+def _shared_note(expense: SharedExpenseView, language: AssistantLanguage) -> str:
     """ "You paid. Shares: You ₹500.00, Jaymin ₹500.00." from the saved shared expense."""
-    payer = "You" if expense.paid_by_you else expense.payer.name
-    shares = ", ".join(f"{share.name} {share.amount_formatted}" for share in expense.shares)
-    return f"{payer} paid. Shares: {shares}."
+    payer = chat_copy(language, "you") if expense.paid_by_you else expense.payer.name
+    shares = ", ".join(
+        f"{chat_copy(language, 'you') if share.is_you else share.name} {share.amount_formatted}"
+        for share in expense.shares
+    )
+    return chat_copy(language, "shares").format(name=payer, shares=shares)
 
 
-def _added_friends_note(names: Sequence[str]) -> str:
-    return f"I added {_join(list(names))} to your friends."
+def _added_friends_note(names: Sequence[str], language: AssistantLanguage) -> str:
+    return chat_copy(language, "added_friends").format(
+        names=_join(list(names)) if language == "english" else ", ".join(names)
+    )
 
 
 def compose_saved(
@@ -168,7 +175,7 @@ def compose_saved(
             expense = shared_by_id[tx.shared_expense_id]
             text = (
                 f"Saved {expense.total_formatted} shared expense{what}{category}"
-                f"{_via_account(tx)} {when}. {_shared_note(expense)}"
+                f"{_via_account(tx)} {when}. {_shared_note(expense, language)}"
             )
         elif tx.type == "transfer":
             source = tx.account.name if tx.account else "?"
@@ -180,20 +187,24 @@ def compose_saved(
     else:
         items = [_summary_item(tx, shared_by_id) for tx in views]
         text = f"Saved {len(views)} transactions: {_join(items)}."
-    if language != "english" and views and not shared_views:
+    if language != "english" and views:
         text = (
             chat_copy(language, "saved_one").format(amount=views[0].amount_formatted)
             if len(views) == 1
             else chat_copy(language, "saved_list").format(count=len(views))
         )
+        if len(views) == 1 and views[0].shared_expense_id in shared_by_id:
+            expense = shared_by_id[views[0].shared_expense_id]
+            text = chat_copy(language, "shared_saved").format(amount=expense.total_formatted)
+            text += " " + _shared_note(expense, language)
     for tx in by_rule:
-        text += " " + _merchant_rule_note(tx)
+        text += " " + _merchant_rule_note(tx, language)
     if added_friends:
-        text += " " + _added_friends_note(added_friends)
+        text += " " + _added_friends_note(added_friends, language)
     if unmatched_accounts:
-        text += " " + _unmatched_account_note(unmatched_accounts)
+        text += " " + _unmatched_account_note(unmatched_accounts, language)
     if abandoned:
-        text = "I set aside the earlier unfinished entry. " + text
+        text = chat_copy(language, "abandoned") + " " + text
     total_amounts = (
         [MoneyAmount.of(minor, currency, locale) for currency, minor in totals.items()]
         if len(views) > 1

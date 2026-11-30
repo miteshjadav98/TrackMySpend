@@ -1212,12 +1212,14 @@ class FinanceNodes:
                 account=saved["account"],
                 warning=saved["warning"],
                 unmatched_account=saved["unmatchedAccount"],
+                language=ctx.assistant_language,
             )
         elif outcome == "balances" and state.get("balance_answer"):
             answer = state["balance_answer"] or {}
             text = compose_balances(
                 [FriendView.model_validate(f) for f in answer["friends"]],
                 asked_about=answer["askedAbout"],
+                language=ctx.assistant_language,
             )
         elif outcome in ("settlement_unclear", "balance_unclear") and state.get("friend_question"):
             ask = state["friend_question"] or {}
@@ -1226,7 +1228,9 @@ class FinanceNodes:
                 if outcome == "settlement_unclear"
                 else compose_unclear_balance_question
             )
-            text = compose(ask["reason"], ask["name"], ask["options"])
+            text = compose(
+                ask["reason"], ask["name"], ask["options"], language=ctx.assistant_language
+            )
         elif outcome == "unsupported_fraction":
             text = chat_copy(ctx.assistant_language, "unclear_amount")
         elif outcome in STATIC_REPLIES:
