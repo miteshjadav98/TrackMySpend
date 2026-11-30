@@ -279,6 +279,7 @@ export function ChatView({ conversationId }: { conversationId: string }) {
         </div>
       </div>
       <Composer
+        key={conversationId}
         value={draft}
         onChange={setDraft}
         onSend={sendText}

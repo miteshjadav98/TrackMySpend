@@ -41,6 +41,7 @@ export async function mockApp(page: Page, getReport: () => ReportOverview = over
     const path = new URL(route.request().url()).pathname;
     const bodies: Record<string, unknown> = {
       "/api/v1/me": profile,
+      "/api/v1/voice/config": { enabled: false },
       "/api/v1/conversations": { items: [], nextCursor: null },
       "/api/v1/notices": { items: [], unreadCount: 0 },
       "/api/v1/transactions": { items: [], nextCursor: null },

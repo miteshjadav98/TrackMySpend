@@ -4091,6 +4091,76 @@
           }
         }
       }
+    },
+    "/api/v1/voice/config": {
+      "get": {
+        "tags": [
+          "voice"
+        ],
+        "summary": "Voice Config",
+        "operationId": "voice_config_api_v1_voice_config_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VoiceConfig"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/voice/transcriptions": {
+      "post": {
+        "tags": [
+          "voice"
+        ],
+        "summary": "Transcribe",
+        "operationId": "transcribe_api_v1_voice_transcriptions_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "properties": {
+                  "audio": {
+                    "type": "string",
+                    "format": "binary"
+                  },
+                  "language": {
+                    "type": "string",
+                    "enum": [
+                      "english",
+                      "hinglish",
+                      "gujarati"
+                    ]
+                  }
+                },
+                "type": "object",
+                "required": [
+                  "audio",
+                  "language"
+                ]
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VoiceTranscription"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -9923,6 +9993,58 @@
           "type"
         ],
         "title": "ValidationError"
+      },
+      "VoiceConfig": {
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled"
+          }
+        },
+        "type": "object",
+        "required": [
+          "enabled"
+        ],
+        "title": "VoiceConfig",
+        "description": "Whether the authenticated chat should offer voice input."
+      },
+      "VoiceTranscription": {
+        "properties": {
+          "transcript": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Transcript"
+          },
+          "language": {
+            "type": "string",
+            "enum": [
+              "en-IN",
+              "hi-IN",
+              "gu-IN"
+            ],
+            "title": "Language"
+          },
+          "durationMs": {
+            "type": "integer",
+            "maximum": 45000.0,
+            "minimum": 1.0,
+            "title": "Durationms"
+          },
+          "requestId": {
+            "type": "string",
+            "title": "Requestid"
+          }
+        },
+        "type": "object",
+        "required": [
+          "transcript",
+          "language",
+          "durationMs",
+          "requestId"
+        ],
+        "title": "VoiceTranscription",
+        "description": "Editable text and bounded metadata for a single recording."
       },
       "InteractionEvent": {
         "properties": {

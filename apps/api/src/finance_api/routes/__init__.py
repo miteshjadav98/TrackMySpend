@@ -16,6 +16,7 @@ from finance_api.routes import (
     settlements,
     shared_expenses,
     transactions,
+    voice,
 )
 
 ROUTERS = (
@@ -36,6 +37,7 @@ ROUTERS = (
     transactions.router,
     reports.router,
     conversations.router,
+    voice.router,
 )
 
 __all__ = ["ROUTERS"]

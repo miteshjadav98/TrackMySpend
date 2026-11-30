@@ -36,7 +36,10 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 
 # --- runtime: no uv, no build tooling, non-root ---------------------------------------
 FROM python:${PYTHON_VERSION}-slim-trixie AS runtime
-RUN groupadd --system --gid 10001 app \
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends ffmpeg \
+ && rm -rf /var/lib/apt/lists/* \
+ && groupadd --system --gid 10001 app \
  && useradd --system --uid 10001 --gid app --home-dir /home/app --create-home app
 WORKDIR /app
 # Root-owned code: the service user can run it but not modify it.

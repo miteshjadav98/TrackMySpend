@@ -233,12 +233,28 @@ ones you are most likely to touch:
 | `GCP_PROJECT`, `VERTEX_LOCATION` | –, `global` | Vertex AI project and endpoint |
 | `LLM_UNDERSTAND_MODEL`, `LLM_UNDERSTAND_THINKING` | `gemini-3.5-flash-lite`, `low` | Chosen from the eval set; see the config comments |
 | `LLM_FALLBACK_TO_RULES` | `true` | Degrade to the rules engine instead of failing a turn |
+| `VOICE_ENABLED` | `false` | Show push-to-talk in chat and accept authenticated recordings |
+| `VOICE_LOCATION`, `VOICE_MODEL` | `eu`, `chirp_3` | Google Speech-to-Text V2 with Chirp 3 in `eu` or `us` |
 | `LOG_JSON` | `true` | JSON logs for Cloud Logging; `false` gives readable local logs |
 | `FORWARDED_ALLOW_IPS` | `127.0.0.1` | Proxies trusted for `X-Forwarded-For` (used by rate limits) |
 | `DATABASE_PREPARED_STATEMENTS` | `false` | Keep `false` behind a transaction-mode pooler |
 
 Rate limits, timeouts, pool sizes and agent limits are also settings, so they can be tuned
 per environment without code changes.
+
+### Push-to-talk transcription
+
+Set `VOICE_ENABLED=true` on the API after the live release gate passes. The API uses
+`GCP_PROJECT` and Application Default Credentials with the Speech-to-Text API enabled
+and the Speech Client role for its identity. The API image
+includes FFmpeg. For native development, put FFmpeg on `PATH`. Use HTTPS or localhost
+for microphone access.
+
+The user chooses English, Hindi / Hinglish or Gujarati and can edit the result in the
+chat composer. Recordings are capped at 45 seconds and 8 MB. The API processes clips in
+memory and sends the audio to Google for recognition. A transcript becomes part of chat
+history only when the user sends it. Voice pauses when Redis is unavailable so request
+limits still protect provider quota.
 
 ### Finding a password reset link locally
 
@@ -406,6 +422,9 @@ npm run test:api
 - **LLM eval (opt-in, calls Gemini):**
   `RUN_LIVE_LLM=1 uv run pytest tests/unit/test_understanding_eval.py -s`. Use repeated
   runs when comparing models, because a single run is noisy.
+- **Voice eval (opt-in, calls Google Speech and Gemini):** See
+  [the voice fixture and scoring instructions](tests/evals/voice.md). Automated API and
+  browser tests use local encodings and fake provider responses.
 
 ## Deployment
 
