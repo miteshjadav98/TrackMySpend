@@ -131,6 +131,8 @@ export function useCategories() {
 }
 
 /** The user's accounts, active first: only active ones unless `includeArchived` is set. */
+export const creditCardBillsKey = ["accounts", "credit-card-bills"] as const;
+
 export function useAccounts(includeArchived = false) {
   return useQuery({
     queryKey: keys.accounts(includeArchived),

@@ -1,4 +1,4 @@
-import type { AccountOverview, AccountView } from "@moneymoney/contracts";
+import type { AccountOverview, AccountView, components } from "@moneymoney/contracts";
 import { expect, test, type Page } from "@playwright/test";
 import { mockApp, money } from "./fixtures/reports";
 
@@ -10,6 +10,20 @@ const bank: AccountView = {
 const card: AccountView = { ...bank, id: "01940000-0000-7000-8000-000000000011", kind: "credit_card", name: "Travel card",
   currency: "USD", balance: null, balanceState: "missing_anchor", balanceAnchor: null };
 const old = { ...bank, name: "Old bank", isArchived: true, id: "01940000-0000-7000-8000-000000000012" };
+const bill: components["schemas"]["CreditCardBillView"] = {
+  id: "01940000-0000-7000-8000-000000000041",
+  accountId: card.id,
+  statementDate: "2026-11-01",
+  dueDate: "2026-11-25",
+  periodStart: "2026-10-01",
+  periodEnd: "2026-10-31",
+  totalDue: { ...money("USD", 12050, "$120.50"), amount: "120.50" },
+  minimumDue: { ...money("USD", 1000, "$10.00"), amount: "10.00" },
+  paidAmount: money("USD", 750, "$7.50"),
+  remainingDue: money("USD", 11300, "$113.00"),
+  minimumRemaining: money("USD", 250, "$2.50"),
+  status: "overdue",
+};
 
 async function setup(page: Page) {
   const accounts = [{ ...bank }, { ...card }];
@@ -21,6 +35,7 @@ async function setup(page: Page) {
     }),
   });
   await mockApp(page);
+  await page.route("**/api/v1/credit-card-bills", route => route.fulfill({ json: [] }));
   await page.route("**/api/v1/accounts?**", route => route.fulfill({ json: [...accounts, old] }));
   await page.route("**/api/v1/accounts/overview", route => route.fulfill({ json: overview() }));
   await page.route("**/api/v1/accounts/*/ledger?**", route => {
@@ -136,4 +151,80 @@ test("opens the transaction identified by a movement", async ({ page }) => {
   await page.getByRole("link", { name: "View transaction" }).click();
   await expect(page.getByRole("dialog", { name: "Edit transaction" })).toBeVisible();
   await expect(page.getByLabel("Amount", { exact: true })).toHaveValue("20.10");
+});
+
+test("shows overdue card bills and exact payment progress on Accounts", async ({ page }) => {
+  await setup(page);
+  await page.route("**/api/v1/credit-card-bills", route => route.fulfill({
+    json: [bill, { ...bill, id: "paid-bill", dueDate: "2026-10-25", status: "paid" }],
+  }));
+  await page.goto("/accounts");
+  const bills = page.getByRole("region", { name: "Credit card bills" });
+  await expect(bills.getByText("Overdue", { exact: true })).toBeVisible();
+  await expect(bills.getByText("Due 2026-11-25 · USD")).toBeVisible();
+  await expect(bills.getByText("$7.50", { exact: true })).toBeVisible();
+  await expect(bills.getByText("$113.00", { exact: true })).toBeVisible();
+  await expect(bills.getByText("$2.50 left", { exact: true })).toBeVisible();
+  await expect(bills.getByRole("listitem")).toHaveCount(1);
+  await bills.getByRole("link", { name: "Travel card" }).click();
+  await expect(bills.getByRole("listitem")).toHaveCount(2);
+  await expect(bills.getByText("Paid", { exact: true })).toBeVisible();
+});
+
+test("records, edits, and restores a deleted bill from the card details", async ({ page }) => {
+  await setup(page);
+  let saved: typeof bill | null = null;
+  let removed: typeof bill | null = null;
+  let createKey: string | undefined;
+  await page.route("**/api/v1/credit-card-bills", route => {
+    if (route.request().method() === "GET") return route.fulfill({ json: saved ? [saved] : [] });
+    createKey = route.request().headers()["idempotency-key"];
+    expect(route.request().postDataJSON()).toEqual({
+      accountId: card.id, statementDate: bill.statementDate, dueDate: bill.dueDate,
+      periodStart: bill.periodStart, periodEnd: bill.periodEnd, totalDue: "120.50", minimumDue: "10",
+    });
+    saved = bill;
+    return route.fulfill({ status: 201, json: saved });
+  });
+  await page.route(`**/api/v1/credit-card-bills/${bill.id}`, route => {
+    if (route.request().method() === "DELETE") {
+      removed = saved;
+      saved = null;
+      return route.fulfill({ status: 204 });
+    }
+    expect(route.request().method()).toBe("PUT");
+    expect(route.request().postDataJSON()).toMatchObject({ dueDate: "2026-11-29" });
+    saved = { ...bill, dueDate: "2026-11-29" };
+    return route.fulfill({ json: saved });
+  });
+  await page.route(`**/api/v1/credit-card-bills/${bill.id}/restore`, route => {
+    expect(route.request().method()).toBe("POST");
+    saved = removed;
+    return route.fulfill({ json: saved });
+  });
+  await page.goto(`/accounts?account=${card.id}`);
+  await page.getByRole("button", { name: "Record bill" }).click();
+  const dialog = page.getByRole("dialog", { name: "Record credit card bill" });
+  await dialog.getByLabel("Period starts").fill(bill.periodStart);
+  await dialog.getByLabel("Period ends").fill(bill.periodEnd);
+  await dialog.getByLabel("Statement date").fill(bill.statementDate);
+  await dialog.getByLabel("Due date").fill(bill.dueDate);
+  await dialog.getByLabel("Total due (USD)").fill("120.50");
+  await dialog.getByLabel("Minimum due (USD, optional)").fill("10");
+  await dialog.getByRole("button", { name: "Save bill" }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(createKey).toBeTruthy();
+
+  await page.getByRole("button", { name: "Edit bill for 2026-11-01" }).click();
+  const edit = page.getByRole("dialog", { name: "Edit bill" });
+  await expect(edit.getByLabel("Total due (USD)")).toHaveValue("120.50");
+  await edit.getByLabel("Due date").fill("2026-11-29");
+  await edit.getByRole("button", { name: "Save changes" }).click();
+  await expect(page.getByText("Due 2026-11-29 · USD")).toBeVisible();
+
+  await page.getByRole("button", { name: "Delete bill for 2026-11-01" }).click();
+  await page.getByRole("dialog", { name: "Delete bill" }).getByRole("button", { name: "Confirm deletion" }).click();
+  await expect(page.getByText("No recorded bills.")).toBeVisible();
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect(page.getByText("Due 2026-11-29 · USD")).toBeVisible();
 });

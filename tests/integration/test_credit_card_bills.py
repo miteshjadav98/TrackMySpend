@@ -7,7 +7,7 @@ import httpx
 import pytest
 
 from tests.conftest import register
-from tests.integration.test_transfers import ACCOUNTS, _account
+from tests.integration.test_transfers import ACCOUNTS, TX, _account, _transfer
 
 BILLS = "/api/v1/credit-card-bills"
 STATEMENT = {
@@ -111,3 +111,69 @@ async def test_a_card_with_a_bill_cannot_become_a_loan(client: httpx.AsyncClient
     assert created.status_code == 201, created.text
     changed = await client.patch(f"{ACCOUNTS}/{card['id']}", json={"kind": "loan"})
     assert changed.status_code == 409, changed.text
+
+
+async def test_fifo_bill_progress_updates_after_payment_and_bill_changes(
+    client: httpx.AsyncClient,
+) -> None:
+    await register(client)
+    bank = await _account(client, "Bank")
+    card = await _account(client, "Card", kind="credit_card")
+    other_card = await _account(client, "Other card", kind="credit_card")
+    newer = await client.post(
+        BILLS,
+        json={**STATEMENT, "accountId": card["id"], "dueDate": "2026-10-31"},
+    )
+    older = await client.post(
+        BILLS,
+        json={
+            **STATEMENT,
+            "accountId": card["id"],
+            "periodStart": "2026-08-01",
+            "periodEnd": "2026-08-31",
+            "statementDate": "2026-09-01",
+        },
+    )
+    assert newer.status_code == older.status_code == 201
+    await _transfer(client, bank, other_card, "500")
+    payment = await _transfer(client, bank, card, "125.50")
+
+    first, second = (await client.get(BILLS)).json()
+    assert first["id"] == older.json()["id"]
+    assert first["status"] == "paid"
+    assert first["paidAmount"]["amountMinor"] == 12050
+    assert second["status"] == "partially_paid"
+    assert second["paidAmount"]["amountMinor"] == 500
+    assert second["remainingDue"]["amountMinor"] == 11550
+    assert second["minimumRemaining"]["amountMinor"] == 500
+
+    payment_url = f"{TX}/{payment['id']}"
+    edited = await client.patch(payment_url, json={"version": payment["version"], "amount": "10"})
+    assert edited.status_code == 200, edited.text
+    first, second = (await client.get(BILLS)).json()
+    assert first["paidAmount"]["amountMinor"] == 1000
+    assert second["paidAmount"]["amountMinor"] == 0
+
+    bill_url = f"{BILLS}/{first['id']}"
+    removed_bill = await client.delete(bill_url)
+    assert removed_bill.status_code == 204, removed_bill.text
+    [remaining_bill] = (await client.get(BILLS)).json()
+    assert remaining_bill["paidAmount"]["amountMinor"] == 1000
+
+    restored_bill = await client.post(f"{bill_url}/restore")
+    assert restored_bill.status_code == 200, restored_bill.text
+    first, second = (await client.get(BILLS)).json()
+    assert first["paidAmount"]["amountMinor"] == 1000
+    assert second["paidAmount"]["amountMinor"] == 0
+
+    deleted = await client.delete(payment_url)
+    assert deleted.status_code == 204, deleted.text
+    assert [bill["paidAmount"]["amountMinor"] for bill in (await client.get(BILLS)).json()] == [
+        0,
+        0,
+    ]
+    restored = await client.post(f"{payment_url}/restore")
+    assert restored.status_code == 200, restored.text
+    first, second = (await client.get(BILLS)).json()
+    assert first["paidAmount"]["amountMinor"] == 1000
+    assert second["paidAmount"]["amountMinor"] == 0

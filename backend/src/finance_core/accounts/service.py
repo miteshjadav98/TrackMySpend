@@ -156,7 +156,9 @@ class AccountService:
             has_bills = await self._session.scalar(
                 select(
                     select(CreditCardBill.id)
-                    .where(CreditCardBill.account_id == account.id)
+                    .where(
+                        CreditCardBill.account_id == account.id, CreditCardBill.deleted_at.is_(None)
+                    )
                     .exists()
                 )
             )

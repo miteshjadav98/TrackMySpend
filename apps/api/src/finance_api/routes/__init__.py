@@ -1,6 +1,7 @@
 from finance_api.routes import (
     accounts,
     auth,
+    bill_payments,
     categories,
     conversations,
     credit_card_bills,
@@ -23,6 +24,7 @@ ROUTERS = (
     categories.router,
     accounts.router,
     credit_card_bills.router,
+    bill_payments.router,
     friends.router,
     settlements.router,
     shared_expenses.router,

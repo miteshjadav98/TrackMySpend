@@ -323,6 +323,60 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/credit-card-bills/{bill_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Update Bill */
+        put: operations["update_bill_api_v1_credit_card_bills__bill_id__put"];
+        post?: never;
+        /** Delete Bill */
+        delete: operations["delete_bill_api_v1_credit_card_bills__bill_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/credit-card-bills/{bill_id}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Restore Bill */
+        post: operations["restore_bill_api_v1_credit_card_bills__bill_id__restore_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/credit-card-bills/payments/{transaction_id}/allocations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Payment Allocations */
+        get: operations["get_payment_allocations_api_v1_credit_card_bills_payments__transaction_id__allocations_get"];
+        /** Replace Payment Allocations */
+        put: operations["replace_payment_allocations_api_v1_credit_card_bills_payments__transaction_id__allocations_put"];
+        post?: never;
+        /** Reset Payment Allocations */
+        delete: operations["reset_payment_allocations_api_v1_credit_card_bills_payments__transaction_id__allocations_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/friends": {
         parameters: {
             query?: never;
@@ -1329,10 +1383,37 @@ export interface components {
         /** CreditCardBillCreate */
         CreditCardBillCreate: {
             /**
+             * Periodstart
+             * Format: date
+             */
+            periodStart: string;
+            /**
+             * Periodend
+             * Format: date
+             */
+            periodEnd: string;
+            /**
+             * Statementdate
+             * Format: date
+             */
+            statementDate: string;
+            /**
+             * Duedate
+             * Format: date
+             */
+            dueDate: string;
+            /** Totaldue */
+            totalDue: number | string;
+            /** Minimumdue */
+            minimumDue?: number | string | null;
+            /**
              * Accountid
              * Format: uuid
              */
             accountId: string;
+        };
+        /** CreditCardBillUpdate */
+        CreditCardBillUpdate: {
             /**
              * Periodstart
              * Format: date
@@ -1392,11 +1473,14 @@ export interface components {
             dueDate: string;
             totalDue: components["schemas"]["MoneyAmount"];
             minimumDue: components["schemas"]["MoneyAmount"] | null;
+            paidAmount: components["schemas"]["MoneyAmount"];
+            remainingDue: components["schemas"]["MoneyAmount"];
+            minimumRemaining: components["schemas"]["MoneyAmount"] | null;
             /**
              * Status
              * @enum {string}
              */
-            status: "open" | "overdue";
+            status: "open" | "partially_paid" | "paid" | "overdue";
         };
         /** CurrencyPosition */
         CurrencyPosition: {
@@ -1991,6 +2075,35 @@ export interface components {
         PasswordResetRequested: {
             /** Message */
             message: string;
+        };
+        /**
+         * PaymentAllocation
+         * @description An exact payment contribution to one bill.
+         */
+        PaymentAllocation: {
+            /**
+             * Billid
+             * Format: uuid
+             */
+            billId: string;
+            /** Amountminor */
+            amountMinor: number;
+        };
+        /**
+         * PaymentAllocationRequest
+         * @description The complete desired allocation of a transfer, with the remainder unallocated.
+         */
+        PaymentAllocationRequest: {
+            /** Allocations */
+            allocations: components["schemas"]["PaymentAllocation"][];
+        };
+        /**
+         * PaymentAllocationView
+         * @description The repayment's allocation as computed from the current ledger.
+         */
+        PaymentAllocationView: {
+            /** Allocations */
+            allocations: components["schemas"]["PaymentAllocation"][];
         };
         /** PeriodView */
         PeriodView: {
@@ -3500,6 +3613,196 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["CreditCardBillView"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_bill_api_v1_credit_card_bills__bill_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                bill_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreditCardBillUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreditCardBillView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_bill_api_v1_credit_card_bills__bill_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                bill_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    restore_bill_api_v1_credit_card_bills__bill_id__restore_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                bill_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreditCardBillView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_payment_allocations_api_v1_credit_card_bills_payments__transaction_id__allocations_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                transaction_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaymentAllocationView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    replace_payment_allocations_api_v1_credit_card_bills_payments__transaction_id__allocations_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                transaction_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PaymentAllocationRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaymentAllocationView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reset_payment_allocations_api_v1_credit_card_bills_payments__transaction_id__allocations_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                transaction_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { AnchorEditor } from "@/components/accounts/anchor-editor";
+import { CreditCardBills } from "@/components/accounts/credit-card-bills";
 import { SharedExpenseDialog } from "@/components/transactions/shared-expense-dialog";
 import { Button } from "@/components/ui/button";
 import { api, unwrap } from "@/lib/api";
@@ -54,6 +55,7 @@ function Overview() {
   const query = useQuery({ queryKey: ["accounts", "overview"], queryFn: ({ signal }) => unwrap<AccountOverview>(api.GET("/api/v1/accounts/overview", { signal })) });
   if (query.isPending) return <p role="status">Loading accounts…</p>;
   if (query.isError) return <Retry error={query.error} retry={query.refetch} />;
+  const cards = query.data.accounts.filter(account => account.kind === "credit_card");
   return <>
     {query.data.accounts.length === 0 && <p className={panel}>No active accounts. <Link href="/settings#accounts" className={link}>Add an account</Link></p>}
     {query.data.positions.map(position => <section aria-label={position.currency} className={panel} key={position.currency}>
@@ -65,6 +67,7 @@ function Overview() {
       {position.excludedAccounts.length > 0 && <p className="my-3 text-sm text-ink-soft">Excluded from totals ({position.excludedAccounts.length}): {position.excludedAccounts.map(a => a.name).join(", ")}.</p>}
       <AccountList accounts={query.data.accounts.filter(a => a.currency === position.currency)} />
     </section>)}
+    {cards.length > 0 && <CreditCardBills accounts={cards} />}
     <div className="space-y-3"><Button aria-expanded={archived} onClick={() => setArchived(!archived)}>{archived ? "Hide" : "Show"} archived accounts</Button>{archived && <ArchivedAccounts />}</div>
   </>;
 }
@@ -108,6 +111,7 @@ function Detail({ id }: { id: string }) {
         <Button onClick={() => setEditing(true)}>{anchor ? "Correct" : "Set"} opening balance</Button>
       </div>
     </section>
+    {account.kind === "credit_card" && <CreditCardBills accounts={[account]} manage />}
     <section className={panel}><h2 className="display mb-3 text-xl font-semibold">Balance history</h2>
       {anchor ? <History account={account} /> : <p>Set an opening balance to see the running balance.</p>}
     </section>

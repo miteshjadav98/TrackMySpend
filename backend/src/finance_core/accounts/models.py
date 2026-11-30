@@ -9,6 +9,7 @@ from sqlalchemy import (
     BigInteger,
     Boolean,
     CheckConstraint,
+    DateTime,
     ForeignKey,
     Index,
     String,
@@ -72,7 +73,13 @@ class CreditCardBill(Base):
 
     __tablename__ = "credit_card_bills"
     __table_args__ = (
-        UniqueConstraint("account_id", "statement_date"),
+        Index(
+            "uq_credit_card_bills_active_statement",
+            "account_id",
+            "statement_date",
+            unique=True,
+            postgresql_where=text("deleted_at IS NULL"),
+        ),
         UniqueConstraint("user_id", "idempotency_key"),
         CheckConstraint(
             "period_start <= period_end AND period_end <= statement_date AND statement_date <= due_date",
@@ -100,4 +107,6 @@ class CreditCardBill(Base):
     total_minor: Mapped[int] = mapped_column(BigInteger)
     minimum_minor: Mapped[int | None] = mapped_column(BigInteger)
     idempotency_key: Mapped[str | None] = mapped_column(String(80))
+    create_request_hash: Mapped[str | None] = mapped_column(String(64))
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = created_at_column()

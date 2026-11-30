@@ -776,6 +776,264 @@
         }
       }
     },
+    "/api/v1/credit-card-bills/{bill_id}": {
+      "put": {
+        "tags": [
+          "credit-card-bills"
+        ],
+        "summary": "Update Bill",
+        "operationId": "update_bill_api_v1_credit_card_bills__bill_id__put",
+        "parameters": [
+          {
+            "name": "bill_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Bill Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreditCardBillUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreditCardBillView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "credit-card-bills"
+        ],
+        "summary": "Delete Bill",
+        "operationId": "delete_bill_api_v1_credit_card_bills__bill_id__delete",
+        "parameters": [
+          {
+            "name": "bill_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Bill Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/credit-card-bills/{bill_id}/restore": {
+      "post": {
+        "tags": [
+          "credit-card-bills"
+        ],
+        "summary": "Restore Bill",
+        "operationId": "restore_bill_api_v1_credit_card_bills__bill_id__restore_post",
+        "parameters": [
+          {
+            "name": "bill_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Bill Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreditCardBillView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/credit-card-bills/payments/{transaction_id}/allocations": {
+      "get": {
+        "tags": [
+          "credit-card-bills"
+        ],
+        "summary": "Get Payment Allocations",
+        "operationId": "get_payment_allocations_api_v1_credit_card_bills_payments__transaction_id__allocations_get",
+        "parameters": [
+          {
+            "name": "transaction_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Transaction Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentAllocationView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "credit-card-bills"
+        ],
+        "summary": "Replace Payment Allocations",
+        "operationId": "replace_payment_allocations_api_v1_credit_card_bills_payments__transaction_id__allocations_put",
+        "parameters": [
+          {
+            "name": "transaction_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Transaction Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PaymentAllocationRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentAllocationView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "credit-card-bills"
+        ],
+        "summary": "Reset Payment Allocations",
+        "operationId": "reset_payment_allocations_api_v1_credit_card_bills_payments__transaction_id__allocations_delete",
+        "parameters": [
+          {
+            "name": "transaction_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Transaction Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/friends": {
       "get": {
         "tags": [
@@ -4867,11 +5125,73 @@
       },
       "CreditCardBillCreate": {
         "properties": {
+          "periodStart": {
+            "type": "string",
+            "format": "date",
+            "title": "Periodstart"
+          },
+          "periodEnd": {
+            "type": "string",
+            "format": "date",
+            "title": "Periodend"
+          },
+          "statementDate": {
+            "type": "string",
+            "format": "date",
+            "title": "Statementdate"
+          },
+          "dueDate": {
+            "type": "string",
+            "format": "date",
+            "title": "Duedate"
+          },
+          "totalDue": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Totaldue"
+          },
+          "minimumDue": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Minimumdue"
+          },
           "accountId": {
             "type": "string",
             "format": "uuid",
             "title": "Accountid"
-          },
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "periodStart",
+          "periodEnd",
+          "statementDate",
+          "dueDate",
+          "totalDue",
+          "accountId"
+        ],
+        "title": "CreditCardBillCreate"
+      },
+      "CreditCardBillUpdate": {
+        "properties": {
           "periodStart": {
             "type": "string",
             "format": "date",
@@ -4923,14 +5243,13 @@
         "additionalProperties": false,
         "type": "object",
         "required": [
-          "accountId",
           "periodStart",
           "periodEnd",
           "statementDate",
           "dueDate",
           "totalDue"
         ],
-        "title": "CreditCardBillCreate"
+        "title": "CreditCardBillUpdate"
       },
       "CreditCardBillView": {
         "properties": {
@@ -4977,10 +5296,28 @@
               }
             ]
           },
+          "paidAmount": {
+            "$ref": "#/components/schemas/MoneyAmount"
+          },
+          "remainingDue": {
+            "$ref": "#/components/schemas/MoneyAmount"
+          },
+          "minimumRemaining": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MoneyAmount"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "status": {
             "type": "string",
             "enum": [
               "open",
+              "partially_paid",
+              "paid",
               "overdue"
             ],
             "title": "Status"
@@ -4996,6 +5333,9 @@
           "dueDate",
           "totalDue",
           "minimumDue",
+          "paidAmount",
+          "remainingDue",
+          "minimumRemaining",
           "status"
         ],
         "title": "CreditCardBillView"
@@ -6561,6 +6901,63 @@
         ],
         "title": "PasswordResetRequested",
         "description": "The reply to every reset request. It is the same whether or not the email has an\naccount, so nobody can use it to find out who is registered."
+      },
+      "PaymentAllocation": {
+        "properties": {
+          "billId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Billid"
+          },
+          "amountMinor": {
+            "type": "integer",
+            "exclusiveMinimum": 0.0,
+            "title": "Amountminor"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "billId",
+          "amountMinor"
+        ],
+        "title": "PaymentAllocation",
+        "description": "An exact payment contribution to one bill."
+      },
+      "PaymentAllocationRequest": {
+        "properties": {
+          "allocations": {
+            "items": {
+              "$ref": "#/components/schemas/PaymentAllocation"
+            },
+            "type": "array",
+            "title": "Allocations"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "allocations"
+        ],
+        "title": "PaymentAllocationRequest",
+        "description": "The complete desired allocation of a transfer, with the remainder unallocated."
+      },
+      "PaymentAllocationView": {
+        "properties": {
+          "allocations": {
+            "items": {
+              "$ref": "#/components/schemas/PaymentAllocation"
+            },
+            "type": "array",
+            "title": "Allocations"
+          }
+        },
+        "type": "object",
+        "required": [
+          "allocations"
+        ],
+        "title": "PaymentAllocationView",
+        "description": "The repayment's allocation as computed from the current ledger."
       },
       "PeriodView": {
         "properties": {
