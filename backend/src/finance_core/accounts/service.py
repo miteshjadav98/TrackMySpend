@@ -19,6 +19,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from finance_core.accounts.debt_models import DebtPlan
 from finance_core.accounts.models import ACTIVE_NAME_INDEX, LIABILITY_KINDS, Account, CreditCardBill
 from finance_core.accounts.schemas import AccountCreate, AccountUpdate, AccountView, BalanceAnchor
 from finance_core.audit.service import record_audit
@@ -167,6 +168,15 @@ class AccountService:
                     "An account with credit-card bills must remain a credit card.",
                     code="account_has_credit_card_bills",
                 )
+        if (
+            account.kind == "loan"
+            and kind != "loan"
+            and await self._session.get(DebtPlan, account.id) is not None
+        ):
+            raise ConflictError(
+                "An account with a debt plan must remain a loan.",
+                code="account_has_debt_plan",
+            )
         changes: dict[str, Any] = {
             field: [old, new]
             for field, old, new in (("name", account.name, name), ("kind", account.kind, kind))

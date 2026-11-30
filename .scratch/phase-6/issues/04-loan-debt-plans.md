@@ -8,25 +8,30 @@ and contract → Bills and plans.
 
 **Blocked by:** 01
 
-**Status:** ready-for-agent
+**Status:** implemented and verified locally on `phase-6/t04-loan-debt-plans`
 
-- [ ] A debt plan belongs one-to-one to the user's loan account and supports lender, optional exact
+- [x] A debt plan belongs one-to-one to the user's loan account and supports lender, optional exact
   installment, cadence, next due date and note; non-loan and cross-user accounts are rejected.
-- [ ] Borrowing from a loan account to an asset increases amount owed; repayment from an asset into
+- [x] Borrowing from a loan account to an asset increases amount owed; repayment from an asset into
   the loan decreases it; both sides change atomically in the account balance engine.
-- [ ] Accounts page shows amount owed, next due state and recent repayments without projecting
+- [x] Accounts page shows amount owed, next due state and recent repayments without projecting
   interest or a payoff date.
-- [ ] The user can advance, skip or change the next due date explicitly; no recurring transaction
+- [x] The user can advance, skip or change the next due date explicitly; no recurring transaction
   or interest entry is generated in the background.
-- [ ] A new anchor from a lender statement reconciles interest/fees while preserving older history
+- [x] A new anchor from a lender statement reconciles interest/fees while preserving older history
   and the audit trail.
-- [ ] Multi-currency and cross-currency transfers follow existing policy; a plan uses only its loan
+- [x] Multi-currency and cross-currency transfers follow existing policy; a plan uses only its loan
   account currency.
-- [ ] API writes are idempotent and integration tests cover create/update/delete, due transitions,
+- [x] API writes are idempotent and integration tests cover create/update/delete, due transitions,
   borrowing, repayment, changed anchors, race conditions and user isolation.
-- [ ] Contracts, API/web checks, browser tests and migration drift checks pass.
+- [x] Contracts, API/web checks, browser tests and migration drift checks pass.
 
 ## Comments
 
 This is deliberate simple debt tracking. Amortisation, principal/interest splits, penalties and
 payoff advice stay out until a real lender contract model is specified.
+
+A payment counts toward the current installment when a same-currency transfer from an asset
+account reaches the loan after the preceding scheduled due date and through the user's current
+date. The due date moves only on user request. Monthly, quarterly and yearly schedules preserve
+the selected day when a shorter month temporarily clips it.
