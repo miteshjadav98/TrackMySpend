@@ -301,4 +301,29 @@ editor. Settings remains the entry point for account management.
 All 30 browser tests passed in Chrome, along with web typecheck and lint. The webpack production
 build passed. Turbopack could not bind its CSS worker port in the local environment.
 
-The next ticket is [credit-card bills and payment allocation](../.scratch/phase-6/issues/03-credit-card-bills.md).
+Ticket 02 merged into `phase-6/integration` at `ef02393` and was pushed to GitHub.
+
+### Ticket 03 started — 28 November 2026
+
+Phase 5 merged to `main` at `771bca8` in [PR #16](https://github.com/miteshjadav98/TrackMySpend/pull/16).
+The API, web and both container builds passed before and after the merge.
+
+The first credit-card bill slice is on `phase-6/t03-credit-card-bills`. Migration `0019` stores
+statement obligations. Users can record and list their own bills, with exact amounts, date and
+overlap validation, retry protection and audit records. Recording a bill leaves the card balance
+unchanged. [Ticket 03](../.scratch/phase-6/issues/03-credit-card-bills.md) tracks the remaining work.
+
+The first slice passed 808 backend tests with two opt-in live LLM tests skipped. Python and web
+static checks passed, contracts were regenerated, and Alembic found one head at `0019` with no drift.
+
+### Ticket 03 implementation verified — 30 November 2026
+
+Bill edits, deletion and restoration are implemented and audited. Existing card-payment transfers
+allocate in due-date order to statements already issued on the transfer date. Explicit corrections
+can be reviewed, replaced and reset through the API. The Accounts page shows upcoming and overdue
+bills, exact payment progress, and bill management on each card.
+
+The full backend suite passed 817 tests with two opt-in live Gemini tests skipped. The focused
+bill suite passed 16 tests and the Chrome browser suite passed 32. Python and web static checks,
+the webpack production build, generated contracts and Alembic drift checks passed. The single
+migration head is `0021`. The changes remain local on the ticket branch.

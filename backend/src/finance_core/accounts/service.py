@@ -19,7 +19,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from finance_core.accounts.models import ACTIVE_NAME_INDEX, LIABILITY_KINDS, Account
+from finance_core.accounts.models import ACTIVE_NAME_INDEX, LIABILITY_KINDS, Account, CreditCardBill
 from finance_core.accounts.schemas import AccountCreate, AccountUpdate, AccountView, BalanceAnchor
 from finance_core.audit.service import record_audit
 from finance_core.clock import Clock, SystemClock
@@ -152,6 +152,21 @@ class AccountService:
                 "Clear the anchor before changing between asset and liability.",
                 code="anchored_account_kind",
             )
+        if account.kind == "credit_card" and kind != "credit_card":
+            has_bills = await self._session.scalar(
+                select(
+                    select(CreditCardBill.id)
+                    .where(
+                        CreditCardBill.account_id == account.id, CreditCardBill.deleted_at.is_(None)
+                    )
+                    .exists()
+                )
+            )
+            if has_bills:
+                raise ConflictError(
+                    "An account with credit-card bills must remain a credit card.",
+                    code="account_has_credit_card_bills",
+                )
         changes: dict[str, Any] = {
             field: [old, new]
             for field, old, new in (("name", account.name, name), ("kind", account.kind, kind))
