@@ -7,6 +7,7 @@ import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { AnchorEditor } from "@/components/accounts/anchor-editor";
 import { CreditCardBills } from "@/components/accounts/credit-card-bills";
+import { DebtPlan } from "@/components/accounts/debt-plan";
 import { SharedExpenseDialog } from "@/components/transactions/shared-expense-dialog";
 import { Button } from "@/components/ui/button";
 import { api, unwrap } from "@/lib/api";
@@ -112,6 +113,7 @@ function Detail({ id }: { id: string }) {
       </div>
     </section>
     {account.kind === "credit_card" && <CreditCardBills accounts={[account]} manage />}
+    {account.kind === "loan" && <DebtPlan account={account} />}
     <section className={panel}><h2 className="display mb-3 text-xl font-semibold">Balance history</h2>
       {anchor ? <History account={account} /> : <p>Set an opening balance to see the running balance.</p>}
     </section>

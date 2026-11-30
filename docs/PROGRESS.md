@@ -326,4 +326,15 @@ bills, exact payment progress, and bill management on each card.
 The full backend suite passed 817 tests with two opt-in live Gemini tests skipped. The focused
 bill suite passed 16 tests and the Chrome browser suite passed 32. Python and web static checks,
 the webpack production build, generated contracts and Alembic drift checks passed. The single
-migration head is `0021`. The changes remain local on the ticket branch.
+migration head was `0021`. Ticket 03 merged into local `phase-6/integration` at `753e0ba`.
+
+### Ticket 04 implementation verified — 30 November 2026
+
+An owned loan account can have one debt plan. Loan details show the ledger balance, next due
+date, installment progress and recent repayments. Users can edit or remove the reminder and
+advance or skip the next due date explicitly. Borrowing and repayment still use ordinary
+transfers. The opening-balance editor can reconcile lender statement balances.
+
+The backend suite passed 820 tests with two opt-in live Gemini tests skipped. All 33 Chrome
+browser tests passed. Contracts, Python/web static checks, the webpack production build and
+Alembic drift checks passed. The migration head is `0022`.

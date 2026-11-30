@@ -1,6 +1,7 @@
 """Import every module's models so `Base.metadata` is complete (Alembic, tests)."""
 
 from finance_core.accounts.bill_payment_models import BillPaymentOverride
+from finance_core.accounts.debt_models import DebtPlan
 from finance_core.accounts.models import Account, CreditCardBill
 from finance_core.audit.models import AuditEvent
 from finance_core.auth.models import AuthSession, PasswordResetToken
@@ -29,6 +30,7 @@ __all__ = [
     "Category",
     "Conversation",
     "CreditCardBill",
+    "DebtPlan",
     "FinancialProfile",
     "Friend",
     "FriendInvite",

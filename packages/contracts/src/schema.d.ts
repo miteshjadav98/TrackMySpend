@@ -377,6 +377,42 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/debt-plans/{account_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Overview */
+        get: operations["overview_api_v1_debt_plans__account_id__get"];
+        /** Replace */
+        put: operations["replace_api_v1_debt_plans__account_id__put"];
+        post?: never;
+        /** Delete */
+        delete: operations["delete_api_v1_debt_plans__account_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/debt-plans/{account_id}/due": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Move Due */
+        post: operations["move_due_api_v1_debt_plans__account_id__due_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/friends": {
         parameters: {
             query?: never;
@@ -1525,6 +1561,76 @@ export interface components {
             incomeByCategory: components["schemas"]["CategoryTotal"][];
         };
         /**
+         * DebtDueAction
+         * @description Advance or skip the specific due date the user reviewed.
+         */
+        DebtDueAction: {
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "advance" | "skip";
+            /**
+             * Expectednextduedate
+             * Format: date
+             */
+            expectedNextDueDate: string;
+        };
+        /**
+         * DebtPlanInput
+         * @description The complete editable details of a debt plan.
+         */
+        DebtPlanInput: {
+            /** Lender */
+            lender: string;
+            /** Installment */
+            installment?: number | string | null;
+            /**
+             * Cadence
+             * @enum {string}
+             */
+            cadence: "weekly" | "fortnightly" | "monthly" | "quarterly" | "yearly";
+            /**
+             * Nextduedate
+             * Format: date
+             */
+            nextDueDate: string;
+            /** Note */
+            note?: string | null;
+        };
+        /**
+         * DebtPlanView
+         * @description A loan reminder and the latest recorded repayment progress.
+         */
+        DebtPlanView: {
+            /**
+             * Accountid
+             * Format: uuid
+             */
+            accountId: string;
+            /** Lender */
+            lender: string;
+            installment: components["schemas"]["MoneyAmount"] | null;
+            /**
+             * Cadence
+             * @enum {string}
+             */
+            cadence: "weekly" | "fortnightly" | "monthly" | "quarterly" | "yearly";
+            /**
+             * Nextduedate
+             * Format: date
+             */
+            nextDueDate: string;
+            /** Note */
+            note: string | null;
+            /**
+             * Duestate
+             * @enum {string}
+             */
+            dueState: "upcoming" | "due" | "overdue" | "paid";
+            paidThisCycle: components["schemas"]["MoneyAmount"];
+        };
+        /**
          * DraftPreview
          * @description What the assistant has understood so far, shown next to a question.
          */
@@ -1799,6 +1905,32 @@ export interface components {
         InviteCodeSent: {
             /** Email */
             email: string;
+        };
+        /**
+         * LoanPlanOverview
+         * @description The optional plan and recent repayments for a loan.
+         */
+        LoanPlanOverview: {
+            plan: components["schemas"]["DebtPlanView"] | null;
+            /** Recentrepayments */
+            recentRepayments: components["schemas"]["LoanRepayment"][];
+        };
+        /**
+         * LoanRepayment
+         * @description A transfer received into the loan account.
+         */
+        LoanRepayment: {
+            /**
+             * Transactionid
+             * Format: uuid
+             */
+            transactionId: string;
+            /**
+             * Occurredon
+             * Format: date
+             */
+            occurredOn: string;
+            amount: components["schemas"]["MoneyAmount"];
         };
         /** LoginRequest */
         LoginRequest: {
@@ -3803,6 +3935,136 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    overview_api_v1_debt_plans__account_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                account_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LoanPlanOverview"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    replace_api_v1_debt_plans__account_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                account_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DebtPlanInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LoanPlanOverview"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_api_v1_debt_plans__account_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                account_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    move_due_api_v1_debt_plans__account_id__due_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                account_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DebtDueAction"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LoanPlanOverview"];
+                };
             };
             /** @description Validation Error */
             422: {

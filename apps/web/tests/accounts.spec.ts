@@ -228,3 +228,64 @@ test("records, edits, and restores a deleted bill from the card details", async 
   await page.getByRole("button", { name: "Undo", exact: true }).click();
   await expect(page.getByText("Due 2026-11-29 · USD")).toBeVisible();
 });
+
+test("manages a loan due date beside the balance and recent repayments", async ({ page }) => {
+  const accounts = await setup(page);
+  const loan: AccountView = {
+    ...bank, id: "01940000-0000-7000-8000-000000000051", name: "Car loan",
+    kind: "loan", balanceState: "owed", balance: money("INR", 30000, "₹300.00"),
+    balanceAnchor: null,
+  };
+  accounts.push(loan);
+  const repayment = {
+    transactionId: "01940000-0000-7000-8000-000000000052",
+    occurredOn: "2026-11-20",
+    amount: money("INR", 1000, "₹10.00"),
+  };
+  let plan: components["schemas"]["DebtPlanView"] | null = null;
+  await page.route(`**/api/v1/debt-plans/${loan.id}`, route => {
+    const request = route.request();
+    if (request.method() === "PUT") {
+      expect(request.postDataJSON()).toEqual({
+        lender: "Local lender", installment: "25.50", cadence: "monthly",
+        nextDueDate: "2026-11-30", note: null,
+      });
+      plan = {
+        accountId: loan.id, lender: "Local lender", cadence: "monthly",
+        nextDueDate: "2026-11-30", dueState: "due", note: null,
+        installment: { ...money("INR", 2550, "₹25.50"), amount: "25.50" },
+        paidThisCycle: repayment.amount,
+      };
+    } else if (request.method() === "DELETE") {
+      plan = null;
+      return route.fulfill({ status: 204 });
+    }
+    return route.fulfill({ json: { plan, recentRepayments: [repayment] } });
+  });
+  await page.route(`**/api/v1/debt-plans/${loan.id}/due`, route => {
+    expect(route.request().postDataJSON()).toEqual({
+      action: "skip", expectedNextDueDate: "2026-11-30",
+    });
+    if (!plan) throw Error("Expected a saved plan before skipping");
+    plan = { ...plan, nextDueDate: "2026-12-30", dueState: "upcoming" };
+    return route.fulfill({ json: { plan, recentRepayments: [repayment] } });
+  });
+  await page.goto(`/accounts?account=${loan.id}`);
+  await expect(page.getByText("₹300.00 Owed")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Repayment on 2026-11-20" }))
+    .toHaveAttribute("href", `/transactions?entry=${repayment.transactionId}`);
+  await page.getByRole("button", { name: "Add debt plan" }).click();
+  const editor = page.getByRole("dialog", { name: "Add debt plan" });
+  await editor.getByLabel("Lender").fill("Local lender");
+  await editor.getByLabel("Installment (INR, optional)").fill("25.50");
+  await editor.getByLabel("Next due date").fill("2026-11-30");
+  await editor.getByRole("button", { name: "Save plan" }).click();
+  await expect(page.getByText("Due today", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Skip installment" }).click();
+  await page.getByRole("button", { name: "Confirm skip" }).click();
+  await expect(page.getByText("2026-12-30", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Delete plan" }).click();
+  await page.getByRole("button", { name: "Confirm deletion" }).click();
+  await expect(page.getByText("No debt plan for this loan.")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Repayment on 2026-11-20" })).toBeVisible();
+});

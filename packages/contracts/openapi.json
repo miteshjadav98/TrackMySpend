@@ -1034,6 +1034,187 @@
         }
       }
     },
+    "/api/v1/debt-plans/{account_id}": {
+      "get": {
+        "tags": [
+          "debt-plans"
+        ],
+        "summary": "Overview",
+        "operationId": "overview_api_v1_debt_plans__account_id__get",
+        "parameters": [
+          {
+            "name": "account_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Account Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoanPlanOverview"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "debt-plans"
+        ],
+        "summary": "Replace",
+        "operationId": "replace_api_v1_debt_plans__account_id__put",
+        "parameters": [
+          {
+            "name": "account_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Account Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DebtPlanInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoanPlanOverview"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "debt-plans"
+        ],
+        "summary": "Delete",
+        "operationId": "delete_api_v1_debt_plans__account_id__delete",
+        "parameters": [
+          {
+            "name": "account_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Account Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/debt-plans/{account_id}/due": {
+      "post": {
+        "tags": [
+          "debt-plans"
+        ],
+        "summary": "Move Due",
+        "operationId": "move_due_api_v1_debt_plans__account_id__due_post",
+        "parameters": [
+          {
+            "name": "account_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Account Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DebtDueAction"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoanPlanOverview"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/friends": {
       "get": {
         "tags": [
@@ -5481,6 +5662,169 @@
         ],
         "title": "CurrencySummary"
       },
+      "DebtDueAction": {
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "advance",
+              "skip"
+            ],
+            "title": "Action"
+          },
+          "expectedNextDueDate": {
+            "type": "string",
+            "format": "date",
+            "title": "Expectednextduedate"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "action",
+          "expectedNextDueDate"
+        ],
+        "title": "DebtDueAction",
+        "description": "Advance or skip the specific due date the user reviewed."
+      },
+      "DebtPlanInput": {
+        "properties": {
+          "lender": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Lender"
+          },
+          "installment": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Installment"
+          },
+          "cadence": {
+            "type": "string",
+            "enum": [
+              "weekly",
+              "fortnightly",
+              "monthly",
+              "quarterly",
+              "yearly"
+            ],
+            "title": "Cadence"
+          },
+          "nextDueDate": {
+            "type": "string",
+            "format": "date",
+            "title": "Nextduedate"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "lender",
+          "cadence",
+          "nextDueDate"
+        ],
+        "title": "DebtPlanInput",
+        "description": "The complete editable details of a debt plan."
+      },
+      "DebtPlanView": {
+        "properties": {
+          "accountId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Accountid"
+          },
+          "lender": {
+            "type": "string",
+            "title": "Lender"
+          },
+          "installment": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MoneyAmount"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "cadence": {
+            "type": "string",
+            "enum": [
+              "weekly",
+              "fortnightly",
+              "monthly",
+              "quarterly",
+              "yearly"
+            ],
+            "title": "Cadence"
+          },
+          "nextDueDate": {
+            "type": "string",
+            "format": "date",
+            "title": "Nextduedate"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "dueState": {
+            "type": "string",
+            "enum": [
+              "upcoming",
+              "due",
+              "overdue",
+              "paid"
+            ],
+            "title": "Duestate"
+          },
+          "paidThisCycle": {
+            "$ref": "#/components/schemas/MoneyAmount"
+          }
+        },
+        "type": "object",
+        "required": [
+          "accountId",
+          "lender",
+          "installment",
+          "cadence",
+          "nextDueDate",
+          "note",
+          "dueState",
+          "paidThisCycle"
+        ],
+        "title": "DebtPlanView",
+        "description": "A loan reminder and the latest recorded repayment progress."
+      },
       "DraftPreview": {
         "properties": {
           "type": {
@@ -6245,6 +6589,59 @@
         ],
         "title": "InviteCodeSent",
         "description": "The address a one-time code was emailed to, so the screen can say where to look."
+      },
+      "LoanPlanOverview": {
+        "properties": {
+          "plan": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DebtPlanView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "recentRepayments": {
+            "items": {
+              "$ref": "#/components/schemas/LoanRepayment"
+            },
+            "type": "array",
+            "title": "Recentrepayments"
+          }
+        },
+        "type": "object",
+        "required": [
+          "plan",
+          "recentRepayments"
+        ],
+        "title": "LoanPlanOverview",
+        "description": "The optional plan and recent repayments for a loan."
+      },
+      "LoanRepayment": {
+        "properties": {
+          "transactionId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Transactionid"
+          },
+          "occurredOn": {
+            "type": "string",
+            "format": "date",
+            "title": "Occurredon"
+          },
+          "amount": {
+            "$ref": "#/components/schemas/MoneyAmount"
+          }
+        },
+        "type": "object",
+        "required": [
+          "transactionId",
+          "occurredOn",
+          "amount"
+        ],
+        "title": "LoanRepayment",
+        "description": "A transfer received into the loan account."
       },
       "LoginRequest": {
         "properties": {
