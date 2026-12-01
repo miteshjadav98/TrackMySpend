@@ -2,7 +2,7 @@
 
 import { SendHorizontal, Square } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
-import { type FormEvent, type KeyboardEvent, useEffect, useRef, useState } from "react";
+import { type FormEvent, type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from "react";
 
 import { VoiceCapture } from "@/components/chat/voice-capture";
 import { voiceCopy, type VoiceLanguage } from "@/components/chat/voice-copy";
@@ -76,9 +76,10 @@ export function Composer({
     }
   }
 
-  return (
-    <form onSubmit={submit} className="border-t border-line bg-surface px-4 py-3 md:px-8">
-      <div className="mx-auto flex max-w-3xl items-end gap-2 rounded-[14px] border border-line-strong bg-surface px-3 py-2 transition-colors focus-within:border-sky-deep focus-within:ring-2 focus-within:ring-sky/25">
+  const input = (mic?: ReactNode, spectrum?: ReactNode) => (
+    <div className="mx-auto max-w-3xl rounded-[14px] border border-line-strong bg-surface px-3 py-2 transition-colors focus-within:border-sky-deep focus-within:ring-2 focus-within:ring-sky/25">
+      {spectrum ? <div className="mb-1.5">{spectrum}</div> : null}
+      <div className="flex items-end gap-1.5">
         <label htmlFor="composer" className="sr-only">
           Message
         </label>
@@ -96,8 +97,9 @@ export function Composer({
               ? "Pick an option above, or type your answer"
               : "Spent ₹350 on dinner yesterday, UPI"
           }
-          className="max-h-[180px] min-h-[28px] flex-1 resize-none bg-transparent py-1 text-[15px] leading-relaxed placeholder:text-ink-faint focus:outline-none"
+          className="max-h-[180px] min-h-[28px] min-w-0 flex-1 resize-none bg-transparent py-1 text-[15px] leading-relaxed placeholder:text-ink-faint focus:outline-none"
         />
+        {mic}
         {working ? (
           <button
             type="button"
@@ -119,6 +121,20 @@ export function Composer({
           </button>
         )}
       </div>
+    </div>
+  );
+
+  return (
+    <form onSubmit={submit} className="border-t border-line bg-surface px-4 py-3 md:px-8">
+      <VoiceCapture
+        enabled={!reviewing && voice.data?.enabled === true}
+        assistantLanguage={assistantLanguage}
+        recordingLanguage={recordingLanguage ?? assistantLanguage}
+        onLanguageChange={setRecordingLanguage}
+        onTranscript={setTranscript}
+      >
+        {input}
+      </VoiceCapture>
       {reviewing ? (
         <div className="mx-auto mt-2 flex max-w-3xl flex-wrap items-center gap-2">
           <p id="voice-review" role="status" className="text-xs text-ink-soft">
@@ -131,13 +147,6 @@ export function Composer({
             {copy.discard}
           </Button>
         </div>
-      ) : voice.data?.enabled ? (
-        <VoiceCapture
-          assistantLanguage={assistantLanguage}
-          recordingLanguage={recordingLanguage ?? assistantLanguage}
-          onLanguageChange={setRecordingLanguage}
-          onTranscript={setTranscript}
-        />
       ) : null}
       <p className="mx-auto mt-1.5 max-w-3xl text-center text-xs text-ink-faint">
         Amounts and totals come from your saved entries. Check a saved entry if something looks off.

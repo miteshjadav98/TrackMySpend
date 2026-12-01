@@ -105,9 +105,9 @@ CASES: list[dict[str, Any]] = [
     },
     {
         "text": "paid 15000 credit card bill from HDFC",
-        "intent": "record_transactions",
-        "transactions": [{"type": "transfer", "amount": "15000", "account": "HDFC",
-                          "to_account": "Credit card", "category": None}],
+        "intent": "liability_transfer",
+        "liability": {"transfer_kind": "card_payment", "amount": "15000",
+                      "asset_account": "HDFC", "account": None},
     },
     {
         "text": "sent 3000 from Paytm to HDFC on 20 oct",
@@ -347,7 +347,7 @@ def check(case: dict[str, Any], understanding: Any) -> list[str]:
                     continue
                 if actual != value:
                     problems.append(f"tx{index}.{field} {actual!r} != {value!r}")
-    for section in ("settlement", "balance"):
+    for section in ("settlement", "balance", "liability"):
         expected = case.get(section)
         if expected:
             got = getattr(understanding, section)
@@ -356,12 +356,12 @@ def check(case: dict[str, Any], understanding: Any) -> list[str]:
                 continue
             for field, value in expected.items():
                 actual = getattr(got, field)
-                if field == "amount":
+                if field in ("amount", "minimum_due") and value is not None:
                     from decimal import Decimal
 
                     if actual is None or Decimal(actual) != Decimal(value):
                         problems.append(f"{section}.amount {actual!r} != {value!r}")
-                elif isinstance(value, str) and field in ("friend", "account"):
+                elif isinstance(value, str) and field in ("friend", "account", "asset_account"):
                     if (actual or "").casefold() != value.casefold():  # names ignore case
                         problems.append(f"{section}.{field} {actual!r} != {value!r}")
                 elif actual != value:

@@ -18,6 +18,21 @@ def _read(text: str, language: str, intent: str, **fields: Any) -> dict[str, Any
     return {"text": text, "language": language, "intent": intent, **fields}
 
 
+def _card_payment(text: str, language: str, amount: str) -> dict[str, Any]:
+    return {
+        "text": text,
+        "language": language,
+        "intent": "liability_transfer",
+        "liability": {
+            "transfer_kind": "card_payment",
+            "amount": amount,
+            "currency": "INR",
+            "account": "ICICI",
+            "asset_account": "HDFC",
+        },
+    }
+
+
 INDIAN_LANGUAGE_CASES = [
     _record("Bought books for ₹275.25 today", "english", "275.25", date="2026-10-24"),
     _record("Coffee at Blue Tokai, ₹185", "english", "185", currency="INR"),
@@ -30,13 +45,10 @@ INDIAN_LANGUAGE_CASES = [
         account="HDFC",
         to_account="SBI",
     ),
-    _record(
+    _card_payment(
         "Paid ₹1800 from HDFC towards my ICICI credit card bill",
         "english",
         "1800",
-        "transfer",
-        account="HDFC",
-        to_account="ICICI",
     ),
     _record(
         "Paid ₹600 for pizza. Split it equally between me and Jaymin.",
@@ -59,13 +71,10 @@ INDIAN_LANGUAGE_CASES = [
         account="SBI",
         to_account="Paytm",
     ),
-    _record(
+    _card_payment(
         "HDFC se ICICI credit card mein ₹2500 bill payment transfer kiya",
         "hinglish",
         "2500",
-        "transfer",
-        account="HDFC",
-        to_account="ICICI",
     ),
     _record(
         "Pizza ₹800, maine pay kiya, Jaymin aur mere beech equally split karo",
@@ -93,13 +102,10 @@ INDIAN_LANGUAGE_CASES = [
         account="HDFC",
         to_account="Paytm",
     ),
-    _record(
+    _card_payment(
         "HDFC થી ICICI ક્રેડિટ કાર્ડ બિલ માટે ₹૧૨૦૦ ટ્રાન્સફર કર્યા",
         "gujarati",
         "1200",
-        "transfer",
-        account="HDFC",
-        to_account="ICICI",
     ),
     _record(
         "પિઝા માટે મેં ₹૭૦૦ ચૂકવ્યા, Jaymin અને મારી વચ્ચે સરખા વહેંચો",

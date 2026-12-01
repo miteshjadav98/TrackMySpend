@@ -1271,7 +1271,7 @@ export interface components {
              * Field
              * @enum {string}
              */
-            field: "type" | "amount" | "currency" | "category" | "date" | "description" | "payment_method" | "account" | "to_account" | "friend" | "payer" | "split";
+            field: "type" | "amount" | "currency" | "category" | "date" | "description" | "payment_method" | "account" | "to_account" | "friend" | "payer" | "split" | "statement_period_start" | "statement_period_end" | "statement_date" | "due_date" | "lender" | "cadence" | "bill" | "minimum_due";
             /**
              * Inputkind
              * @enum {string}
@@ -1375,7 +1375,7 @@ export interface components {
              * Reason
              * @enum {string}
              */
-            reason: "amount_unverified" | "possible_duplicate" | "bulk_save";
+            reason: "amount_unverified" | "possible_duplicate" | "bulk_save" | "liability_write" | "liability_transfer";
             /**
              * Confirmlabel
              * @default Save
@@ -1941,6 +1941,85 @@ export interface components {
             email: string;
         };
         /**
+         * LiabilityDue
+         * @description A card bill's remaining due or a loan's scheduled installment and recorded progress.
+         */
+        LiabilityDue: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            account: components["schemas"]["AccountRef"];
+            /**
+             * Dueon
+             * Format: date
+             */
+            dueOn: string;
+            amount: components["schemas"]["MoneyAmount"] | null;
+            paid: components["schemas"]["MoneyAmount"];
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "open" | "partially_paid" | "overdue" | "paid" | "upcoming" | "due";
+        };
+        /**
+         * LiabilityInteraction
+         * @description Versioned snapshot of account balances, per-currency position, or obligations.
+         */
+        LiabilityInteraction: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "liability";
+            /**
+             * Version
+             * @default 1
+             * @constant
+             */
+            version: 1;
+            /** Id */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "account_balance" | "account_position" | "next_due" | "bill_saved" | "plan_saved";
+            /**
+             * Language
+             * @enum {string}
+             */
+            language: "english" | "hinglish" | "gujarati";
+            /** Accounts */
+            accounts: components["schemas"]["AccountBalanceView"][];
+            /** Positions */
+            positions: components["schemas"]["LiabilityPosition"][];
+            /** Obligations */
+            obligations: components["schemas"]["LiabilityDue"][];
+            /**
+             * Hasmore
+             * @default false
+             */
+            hasMore: boolean;
+            /** Accounthref */
+            accountHref: string;
+        };
+        /**
+         * LiabilityPosition
+         * @description Known balances from one currency, or empty totals when all accounts are unknown.
+         */
+        LiabilityPosition: {
+            /** Currency */
+            currency: string;
+            assets: components["schemas"]["MoneyAmount"] | null;
+            liabilities: components["schemas"]["MoneyAmount"] | null;
+            net: components["schemas"]["MoneyAmount"] | null;
+            /** Excludedaccounts */
+            excludedAccounts: components["schemas"]["AccountRef"][];
+        };
+        /**
          * LoanPlanOverview
          * @description The optional plan and recent repayments for a loan.
          */
@@ -2083,7 +2162,7 @@ export interface components {
             /** Content */
             content: string;
             /** Ui */
-            ui: (components["schemas"]["ClarificationInteraction"] | components["schemas"]["ConfirmationInteraction"] | components["schemas"]["TransactionsSavedInteraction"] | components["schemas"]["SummaryInteraction"] | components["schemas"]["ReportInteraction"] | components["schemas"]["TransactionListInteraction"] | components["schemas"]["SuggestionsInteraction"])[];
+            ui: (components["schemas"]["ClarificationInteraction"] | components["schemas"]["ConfirmationInteraction"] | components["schemas"]["TransactionsSavedInteraction"] | components["schemas"]["SummaryInteraction"] | components["schemas"]["ReportInteraction"] | components["schemas"]["LiabilityInteraction"] | components["schemas"]["TransactionListInteraction"] | components["schemas"]["SuggestionsInteraction"])[];
             /**
              * Status
              * @enum {string}
@@ -3171,7 +3250,7 @@ export interface components {
              */
             type: "interaction";
             /** Interaction */
-            interaction: components["schemas"]["ClarificationInteraction"] | components["schemas"]["ConfirmationInteraction"] | components["schemas"]["TransactionsSavedInteraction"] | components["schemas"]["SummaryInteraction"] | components["schemas"]["ReportInteraction"] | components["schemas"]["TransactionListInteraction"] | components["schemas"]["SuggestionsInteraction"];
+            interaction: components["schemas"]["ClarificationInteraction"] | components["schemas"]["ConfirmationInteraction"] | components["schemas"]["TransactionsSavedInteraction"] | components["schemas"]["SummaryInteraction"] | components["schemas"]["ReportInteraction"] | components["schemas"]["LiabilityInteraction"] | components["schemas"]["TransactionListInteraction"] | components["schemas"]["SuggestionsInteraction"];
         };
         /** StatusEvent */
         StatusEvent: {
