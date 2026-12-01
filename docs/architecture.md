@@ -31,14 +31,16 @@ flowchart LR
     core --> pg[("PostgreSQL<br/>identity · ledger · chat · audit · agent")]
     core --> redis[("Redis<br/>cache · rate limits · locks")]
     core --> gemini["Gemini on Vertex AI"]
+    core -->|"Opt-in transcription"| speech["Google Cloud Speech-to-Text V2"]
     mcp["MCP server (Phase 7)"] -.-> core
     jobs["Jobs: migrate, prune-checkpoints"] --> core
 ```
 
-- **Postgres is the only source of truth.** It holds financial records, chat transcripts,
+- **Postgres is the only source of truth.** It holds financial records, submitted chat messages,
   the audit log and workflow checkpoints.
-- **Redis is never authoritative.** If it disappears, the app gets slower and less
-  protected, but it stays correct (see [Failure behaviour](#failure-behaviour)).
+- **Redis accelerates reads and coordinates requests.** Postgres still serves ledger reads during
+  an outage. Transcription pauses until Redis can enforce request limits.
+  [Failure behaviour](#failure-behaviour).
 - **The browser only talks to the web origin.** `/api/*` is forwarded to FastAPI, so the
   session cookie is first-party and there is no cross-origin surface.
 
@@ -51,6 +53,8 @@ backend/finance_core
   ├── agents/               chat turn lifecycle, LangGraph runtime, checkpointer, retention
   ├── workflows/            the graph: nodes, state, drafts, questions, reconciliation
   ├── llm/                  provider-neutral client, Gemini, rules engine, resilience
+  ├── speech.py, google_speech.py
+  │                         bounded audio decoding and Speech-to-Text adapter
   ├── transactions/ accounts/ merchants/ friends/ reports/ categories/ users/ auth/ conversations/ audit/
   │                         domain services (no HTTP, no LLM, no LangGraph)
   ├── email_sender.py       the EmailSender interface and the console sender
@@ -73,8 +77,8 @@ Five Postgres schemas, each owned by one module:
 
 | Schema | Tables | Notes |
 | --- | --- | --- |
-| `identity` | `users`, `financial_profiles`, `auth_sessions`, `password_reset_tokens` | Profile holds base currency, timezone and locale. Sessions and reset links store a SHA-256 of the token, never the token itself |
-| `ledger` | `categories`, `transactions`, `accounts`, `merchant_rules`, `friends`, `friend_invites`, `shared_expenses`, `shared_expense_shares`, `settlements`, `notices` | 23 system categories are seeded with deterministic ids. Users can add their own. See [Merchant rules](#merchant-rules), [Accounts and transfers](#accounts-and-transfers) and [Friends, shared expenses and settlements](#friends-shared-expenses-and-settlements) |
+| `identity` | `users`, `financial_profiles`, `auth_sessions`, `password_reset_tokens` | Profile holds base currency, timezone, formatting locale and assistant language. Sessions and reset links store the token's SHA-256 hash |
+| `ledger` | `categories`, `transactions`, `accounts`, `credit_card_bills`, `bill_payment_overrides`, `debt_plans`, `merchant_rules`, `friends`, `friend_invites`, `shared_expenses`, `shared_expense_shares`, `settlements`, `notices` | Balances use account anchors and ledger movements. See [Accounts and transfers](#accounts-and-transfers) and [Credit card bills and loan plans](#credit-card-bills-and-loan-plans) |
 | `chat` | `conversations`, `messages` | The transcript, including the structured UI each assistant message rendered |
 | `audit` | `audit_events` | Written in the same database transaction as the change it records |
 | `agent` | LangGraph checkpoint tables | Working memory for unfinished turns. Safe to prune |
@@ -95,10 +99,9 @@ Conventions:
   (chat, manual, import or api) and an optional `source_ref` pointing at the originating
   chat message or statement import.
 - **Accounts:** an `accounts` row has a name (1-60 characters), a kind (`bank`,
-  `credit_card`, `wallet`, `cash`, `other`), a currency that is fixed after creation, and an
-  archived flag. Names are unique per user, ignoring case, among active accounts only (a
-  partial unique index), and a user has at most 50 active accounts. Accounts are archived,
-  never deleted.
+  `credit_card`, `wallet`, `cash`, `other`, `loan`), a fixed currency, an archived flag and
+  an optional opening balance with its date. A partial unique index enforces case-insensitive
+  names among a user's active accounts. Each user can have up to 50 active accounts.
 - **Transaction accounts:** `transactions.account_id` is optional on an expense or income
   (where the money left, or arrived) and `to_account_id` is set only on a transfer. Check
   constraints in the database hold the rules: a destination account only on a transfer, and
@@ -148,10 +151,12 @@ sequenceDiagram
     C->>G: run, or resume with Command(resume=answer)
     G->>L: understand (structured output)
     G->>G: reconcile with rules engine, build drafts
-    alt something is missing or ambiguous
+    alt something is missing or a liability write needs confirmation
         G-->>C: interrupt(question)
+    else read request
+        G->>P: read authoritative balances, dues, or other results
     else complete
-        G->>P: save transactions (idempotent) + audit, same DB transaction
+        G->>P: save ledger records + audit in one DB transaction
     end
     C->>P: save assistant message (text + UI)
     C-->>B: status · text.delta · interaction · turn.completed
@@ -177,8 +182,8 @@ What makes this robust:
 
 Event types (`TurnEvent` in the OpenAPI document): `turn.started`, `status`, `text.delta`,
 `interaction`, `turn.completed`, `error`. Interactions are typed UI payloads:
-`clarification`, `confirmation`, `transactions_saved`, `summary`, `transaction_list` and
-`suggestions`. The web app renders each one as a card. Answers come back as
+`clarification`, `confirmation`, `transactions_saved`, `summary`, `report`, `liability`,
+`transaction_list` and `suggestions`. The web app renders each one as a card. Answers come back as
 `{"type": "interaction_response", …}` and are validated against the pending question
 before the workflow resumes.
 
@@ -186,13 +191,12 @@ before the workflow resumes.
 
 ```text
 START -> understand --+--> prepare_record <--> clarify (interrupt)
-                      |         |                 |
-                      |         +--> save --------+--> respond -> END
-                      +--> summarize ----------------> respond
-                      +--> search -------------------> respond
-                      +--> settle -------------------> respond
-                      +--> balances -----------------> respond
-                      +------------------------------> respond
+                      |    prepare_record --> save --> respond --> END
+                      +--> summarize / report / search / settle / balances --> respond
+                      +--> liability_read --> respond or clarify --> liability_read
+                      +--> liability_prepare --> clarify --> liability_prepare or liability_save
+                      |    liability_save --> respond
+                      +--> respond
 ```
 
 `settle` records a settlement through `SettlementService`; `balances` answers "who owes whom"
@@ -216,10 +220,12 @@ settlement has no idempotency key; the chat layer already replays a retried mess
 with `durability="exit"`, which means one checkpoint write per turn instead of one per
 step.
 
-This is safe because the only side effect, saving transactions, is idempotent:
+The write paths use stable identifiers to resume safely.
 
 - Draft ids are derived deterministically from `(message_id, index)`.
 - `save` checks `source_ref` before inserting.
+- Liability writes bind the reviewed draft to its operation id. Domain writes and audit records
+  commit together, so an interrupted save can recover the recorded operation.
 
 If a process dies mid-turn, the retry re-runs the turn from the last checkpoint and lands on
 the same rows.
@@ -280,8 +286,9 @@ expense through a view that uses their own names for people, never the recorder'
   the history.
 - **Settlements** (`friends/settlements.py`). "Jaymin paid me 500" or "I paid Jaymin 500". A
   settlement is not a transaction, so it is never spending or income. It may carry the
-  recorder's account. One larger than the balance is saved with `exceedsBalance: true` and a
-  warning sentence, not refused. Archived friends take no new settlements (404).
+  recorder's account. A linked friend can tag their own side through the settlement account
+  endpoint. A payment larger than the balance carries `exceedsBalance: true` and a warning.
+  Settling with an archived friend returns 404.
 - **Notices** (`friends/notices.py`). `NoticeWriter` adds a row in the caller's own database
   session, next to the audit event, so a notice exists exactly when the change committed. A
   notice stores facts (kind, actor name, friend, subject, amount); the sentence is worded when
@@ -358,6 +365,56 @@ MoneyMoney remembers the category you use for each merchant (`merchants/`).
 - **Reports.** Summaries, category totals and the monthly tally leave transfers out of
   income and expense; tests pin that.
 
+### Opening balances and cash effects
+
+An account's opening balance, called `balanceAnchor` in the API, is a signed amount in
+the account's currency at the start of a local date. Asset accounts use positive for
+money held and negative for an overdraft. Credit cards and loans are liability accounts.
+They use positive for money owed and negative for a credit balance. Setting, clearing
+or correcting an existing anchor through the account update endpoint requires the
+observed `expectedUpdatedAt` and records the change in the audit log.
+[ADR 0003](adr/0003-account-balances-use-anchors-and-cash-effects.md).
+
+`AccountBalanceService` reads user-scoped cash effects from the opening date through the
+user's local today. It adds incoming cash and subtracts outgoing cash for assets, and
+reverses that effect for the amount owed on liabilities. The two ends of a transfer have
+opposite cash effects. A shared expense moves the actual payer's full amount once and
+keeps each participant's share in spending reports. A settlement moves the cash for each
+side that tagged an account. Imported transfers and undo use the same live ledger rows.
+Removing a movement from the live ledger removes its effect on the next read.
+
+An account with an unset opening balance or a different-currency movement in the
+calculation window has an unknown balance. `GET /api/v1/accounts/overview` groups the known
+amounts by currency and names each excluded account. The Accounts page and chat leave the
+totals absent for currencies where all balances are unknown. `GET /api/v1/accounts/{id}/ledger`
+uses a SQL window sum for running balances and returns a bounded page with `nextOffset`.
+
+### Credit card bills and loan plans
+
+- A card bill records its statement period, statement date, due date, total and optional
+  minimum due in the credit card's currency. The service rejects overlapping periods and
+  duplicate statement dates on one card. Card purchases already contribute to balance and
+  spending. The bill records the obligation separately.
+- The bill payment service derives allocations from live transfers into a card. Each
+  same-currency payment reaches bills already issued by its transaction date, ordered by
+  earliest due date then bill id. The service reserves eligible manual allocations before
+  applying automatic allocations. Unallocated excess still reduces the amount owed on the
+  card. Editing, deleting or restoring a bill or transfer is reflected on the next allocation
+  read. The service reads bills and payments in one database snapshot and caps contributions
+  by the payment and the bill total. It computes payment status and minimum-due progress from
+  those contributions.
+- Each loan can have one plan with a lender, cadence, next due date, optional installment and
+  note. A transfer out of the loan into an asset account is borrowing. A transfer from an
+  asset account into the loan is repayment. The plan counts actual repayments through local
+  today within the current cycle, after the previous due date and through the scheduled next
+  due date inclusive. Advance and skip move the reviewed date under a lock and record an audit
+  event. Interest, fees and other lender changes can be entered by correcting the account's
+  opening balance from a real statement.
+- Bills and plans live under `/api/v1/credit-card-bills` and `/api/v1/debt-plans`. A specific
+  payment's allocation can be replaced or reset at
+  `/api/v1/credit-card-bills/payments/{transaction_id}/allocations`. All routes share
+  user-scoped domain services with chat.
+
 ### Shared expenses in chat
 
 - Each extracted transaction can carry `participants` (the friends, as named, never the
@@ -376,13 +433,12 @@ MoneyMoney remembers the category you use for each merchant (`merchants/`).
 
 ### Accounts and transfers in chat
 
-- The understanding schema has `transfer` as a type and two fields on each transaction:
-  `account` (the user's own account the money left, or arrived in for income, as they named
-  it) and `toAccount` (for a transfer, where it went). The user's active account names go
-  into the request beside the categories. This is `understand_v2.md`; v1 stays in the
-  folder.
+- The understanding schema has `transfer` as a type and two account fields on transactions.
+  `account` is the account a payment left or an income reached. `toAccount` is the destination
+  of a transfer. The active account names go into the model request alongside categories.
 - **The offline parser** reads "transfer/transferred/moved X from A to B", "withdrew X (from
-  A)" (to the cash account) and "paid X credit card bill (from A)" (to the credit card).
+  A)" (to the cash account). "Paid X credit card bill (from A)" uses the confirmed liability
+  transfer path described below.
   "sent X from A to B" is a transfer only when both ends are named: "sent 500 to Ramesh"
   stays an expense, and an ordinary bill ("electricity bill 1200") stays an expense.
 - **Names resolve** against the user's active accounts (`accounts/names.py`): an exact
@@ -405,6 +461,20 @@ MoneyMoney remembers the category you use for each merchant (`merchants/`).
 - **Replies** show "HDFC → Paytm Wallet" for a transfer and "from HDFC" ("into HDFC" for
   income) for a tagged transaction. Chat search accepts transfers as a type, and chat
   summaries keep leaving them out.
+
+### Balances and obligations in chat
+
+The typed liability intents cover named balances, positions by currency, next payments, new
+and edited card bills, loan plans, borrowing and repayment. The deterministic parser grounds
+account choices, dates and amounts in the current message. Ambiguous requests use the
+existing scoped clarification UI. The workflow confirms each bill, loan plan or liability
+transfer before saving and checks that its reviewed accounts and obligation are still
+current. Card payments and loan transfers save through the existing transfer service.
+
+Version 1 `liability` interactions persist a bounded snapshot of exact account or due values.
+The fixed card renders per-currency balances, obligation dates and statuses, and links to
+Accounts. Opening the link reads the current ledger. Old chat cards keep the values shown at
+the time of the turn.
 
 ## Statement imports
 
@@ -451,9 +521,9 @@ MoneyMoney remembers the category you use for each merchant (`merchants/`).
   `stream_reply()` returns text. Gemini and the offline rules engine both implement it.
 - **Gemini:** `gemini-3.5-flash-lite` with thinking level `low`, using JSON-schema
   structured output. Prompts are versioned files (`llm/prompts/`), and the version is
-  logged with every call. The understand prompt is `understand_v5`, adding explicit report
-  kind, period and currency selection to v4’s settlements, balances and shared expenses. Older prompt versions stay
-  beside it; the context block remains first.
+  logged with every call. `understand_v6` adds typed account and liability intents to the
+  existing report, settlement and transaction paths. The context block stays first and older
+  prompt versions are kept alongside it.
 - **Reconciliation** (`workflows/reconcile.py`): the model's output is merged with the
   deterministic rules parse. This step:
   - fills gaps
@@ -483,7 +553,44 @@ MoneyMoney remembers the category you use for each merchant (`merchants/`).
   accuracy with no latency regression (see the [Phase 2 report](phase-2-report.md)). One
   request proves nothing, so a prompt change is always judged over several runs.
 
-The LLM interprets intent. It never calculates. Every total comes from SQL.
+The LLM interprets intent. Ledger services derive monetary results from stored records.
+
+### Assistant language and voice
+
+The profile's `assistantLanguage` selects English, Hinglish or Gujarati independently of
+the locale that formats money and dates. Owned translations cover chat questions, confirmations,
+receipts and voice feedback. The language prompt `understand_indian_v1` supplements the typed
+schema for Hinglish, Gujarati or input with Indic characters. The rules engine normalizes
+Devanagari and Gujarati digits plus a bounded set of number words and fractions. Account and
+merchant names remain user data. Ambiguous financial wording goes through clarification.
+
+The voice route is one authenticated request before chat. The browser probes its
+`MediaRecorder` formats, requests microphone access on press and computes the recording
+display locally. It sends one multipart clip and the chosen recording language to
+`POST /api/v1/voice/transcriptions`. A bounded in-memory reader and FFmpeg verify the media
+type and decoded duration. Accepted formats are WebM/Opus, Ogg/Opus and MP4/AAC, up to
+45 seconds and 8 MB. The decoder sends mono 16 kHz PCM to a `SpeechTranscriber`.
+
+The Google adapter uses Speech-to-Text V2 synchronous recognition with Chirp 3 in `eu` or
+`us`, configured through `VOICE_LOCATION` and `VOICE_MODEL`. The selected recording
+language maps to `en-IN`, `hi-IN` or `gu-IN`. Its credentials come from Application Default
+Credentials on the configured `GCP_PROJECT`. The provider deadline defaults to 15 seconds.
+`VOICE_ENABLED=false` keeps the control and recognition path off.
+
+The response returns the candidate text, selected language, measured duration and request id.
+The browser opens it in the chat composer for editing, discarding or sending. Only **Send**
+submits the text through the existing chat endpoint, with the same validation, confirmation
+and replay behavior as typing. Any typed draft is available again after sending or discarding
+the reviewed transcript.
+
+The browser and API keep audio in memory. A retryable error can retain the clip in the active
+tab until retry, re-record or cancellation. A disconnected upload or recognition request stops
+the API's work and releases the temporary audio. MoneyMoney sends audio to Google for
+recognition. It discards temporary audio and unsent text on the server after the request.
+MoneyMoney's voice log records outcome and, when available, chosen language, input byte
+count, decoded duration and provider latency. Its request logs, metrics, error reports,
+Postgres and object storage exclude audio and candidate text. Submitted text follows
+ordinary chat history retention.
 
 ## Financial correctness
 
@@ -506,7 +613,8 @@ The LLM interprets intent. It never calculates. Every total comes from SQL.
 | Use | Key idea | If Redis is down |
 | --- | --- | --- |
 | Summary cache | Key includes a per-user **data generation**, which every write bumps. Stale entries are never read; they simply expire | Computed from Postgres every time |
-| Rate limits | Fixed window per user/IP (login, register, chat per minute and per day) | Fail open: availability wins, and the event is logged |
+| Auth and chat limits | Fixed windows for login, registration and chat | Requests continue and the outage is logged |
+| Voice limits | Fixed windows per user and client IP before body reads. Defaults are 4/minute and 30/day per user, 20/minute and 300/day per IP | Voice returns a retryable 503 to contain provider cost |
 | Conversation lock | `SET NX` with a token; released only by its owner | Proceeds unlocked (logged). Saves are idempotent, so the worst case is a 409 later |
 
 A circuit breaker stops the app from waiting on a dead Redis, and socket timeouts are
@@ -574,7 +682,8 @@ A circuit breaker stops the app from waiting on a dead Redis, and socket timeout
   `Retry-After`.
 - `X-Request-ID` is accepted (or derived from Google's trace header) and returned on every
   response.
-- Lists use keyset pagination (`cursor`), not offsets.
+- Most paginated lists use a keyset `cursor`. Statement preview rows and account movement
+  history use offsets.
 - `POST /transactions` accepts an `Idempotency-Key` header.
 - **Health:** `/healthz` reports liveness without touching dependencies. `/readyz` requires
   Postgres; when Redis is down it still returns 200 but reports `degraded`.
@@ -594,6 +703,11 @@ A circuit breaker stops the app from waiting on a dead Redis, and socket timeout
   add/edit dialog shows From account and To account when the type is Transfer.
 - The chat view consumes the SSE stream and renders typed interaction cards. A running
   "tally" strip shows this month's totals and refreshes after each save.
+- **Accounts** groups known positions by currency and names excluded accounts. An account
+  deep link opens its anchor, history and, where relevant, bill or loan details.
+- The voice control uses same-origin microphone permission on HTTPS or localhost. It
+  displays recording frequencies in the composer and hands the reviewed result to the
+  same text submission code as keyboard input.
 
 ## Reports and transaction drill-down
 
@@ -668,17 +782,21 @@ approaches 30% of DB load; a warehouse or background pipeline is not justified y
 
 | What fails | What the user sees | Mechanism |
 | --- | --- | --- |
-| Gemini slow or down | Normal reply, from the rules engine | Timeout plus total budget, then fallback. `degraded` is logged |
-| Redis down | Everything works, slightly slower | Fail-open cache, limits and locks. `/readyz` reports degraded |
+| Gemini slow or down | Rules-engine reply or a clarification | Timeout plus total budget, then fallback. `degraded` is logged |
+| Redis down | Ledger reads, Accounts and typed chat continue. Voice pauses | Cache, chat limits and locks degrade. Voice rejects requests before upload. `/readyz` reports degraded |
 | Postgres down | "Can't reach your records" (503, retry) | Error envelope with `Retry-After`. `/readyz` returns 503 |
-| Browser drops mid-turn | Reply appears on reload | Turn runs in its own task. The transcript is persisted |
+| Browser drops mid-chat turn | Reply appears on reload | An already submitted chat turn finishes and persists its reply |
+| Browser drops mid-transcription | Record or retry after reconnecting | The request cancels audio decoding or recognition. Sending creates the chat turn |
+| Speech provider slow, unavailable or over quota | Retry or re-record. Typed chat remains available | A bounded provider request returns a typed error. Retriable failures keep the clip in browser memory |
+| Browser microphone denied, unsupported or offline | Localized recording feedback and the typed composer | Microphone access follows an explicit user press. The composer handles unsupported formats and network failures |
 | Client retries a message | Same result, no duplicate | `clientMessageId` replay, idempotent saves |
 | Process crash mid-turn | Next message recovers the turn | Checkpoint `last_message_id` plus idempotent save |
 | Two tabs send at once | The second gets "busy, try again" (409) | Per-conversation lock |
 | Turn exceeds 60 s | Retryable error event | `AGENT_TURN_TIMEOUT_SECONDS` |
 
-Integration tests cover the Gemini, Redis, retry, crash and two-tab rows. The Postgres row
-is tested at the error-mapping level. The disconnect and timeout rows are not tested yet.
+API and browser suites cover the recording and transcription failures with fake Speech
+providers. Chat integration tests cover retry, disconnect, crash recovery, stale interaction
+answers and concurrent turns. The Postgres outage is tested at the error-mapping level.
 
 ## Deployment on Google Cloud
 
@@ -695,6 +813,7 @@ specification for it.
 | Database | Cloud SQL for PostgreSQL 17, private IP, automated backups + PITR | One regional instance; HA when downtime starts costing money |
 | Cache | Memorystore for Redis 7.x, private | Basic tier is acceptable because Redis is never authoritative |
 | LLM | Vertex AI | The API's service account needs `roles/aiplatform.user`. No key files: ADC comes from the service identity |
+| Speech | Google Cloud Speech-to-Text V2 | Opt-in. The API's ADC identity needs `roles/speech.client` on the configured project |
 | Secrets | Secret Manager → Cloud Run env bindings | `DATABASE_URL`, `REDIS_URL` |
 | Observability | Cloud Logging (JSON logs with request id and trace) + Cloud Monitoring | Alert on 5xx rate, p95 turn latency, `degraded` turns, Cloud SQL connections |
 
@@ -702,6 +821,9 @@ Settings that must be right in production:
 
 - **`ALLOWED_ORIGINS`** must be the public origin, or every cookie write is rejected.
 - **`WEB_BASE_URL`** must be the public web origin, or reset links point elsewhere.
+- **Voice.** Leave `VOICE_ENABLED=false` for production until the consented accuracy
+  evaluation passes. Use the container's FFmpeg when deploying. Changing `VOICE_ENABLED`
+  to false pauses transcriptions and leaves typed chat available.
 - **The connection budget.** Each API instance uses at most
   `DATABASE_POOL_SIZE + DATABASE_MAX_OVERFLOW + CHECKPOINT_POOL_MAX_SIZE` connections
   (10 + 5 + 5 = 20 by default). Cloud Run `max-instances × 20` must stay below Cloud SQL's
@@ -732,6 +854,15 @@ Where the system bends first, and what to do about it:
      consider sharding.
 4. **Checkpoint table growth.** Retention handles this. If volume grows, partition by
    month or shorten the inactivity window.
+5. **Account balances and history.** Measure current balances and paginated movement
+   history at 100,000 movements per account. Inspect SQL plans, indexes and repeated reads
+   first if p95 exceeds one second. Consider monthly balance checkpoints if measurement
+   still exceeds that threshold after query tuning.
+6. **Speech latency, quota and cost.** Track p50/p95 provider time, voice requests per user,
+   failure rate and quota errors using the bounded metadata. Keep the request caps in place.
+   Measure the effect of a shorter clip limit or a quota increase before considering streaming
+   recognition. Release validation scores exact finance fields, account names and intent
+   through both transcription and chat understanding. [Voice evaluation](../tests/evals/voice.md).
 
 ## Deliberately not doing yet
 
@@ -745,14 +876,14 @@ Where the system bends first, and what to do about it:
 | FX conversion | Totals per currency are exact; conversion needs a rate source and a policy | Users with multi-currency spending asking for a single total |
 | Read replicas | One primary handles the load | Primary CPU above about 60% sustained, or summary queries above about 30% of load |
 | Multi-region | 99.9% single-region is the target | Contractual availability above 99.95%, or users across continents |
-| Account balances | Most transactions carry no account yet, so a balance would be wrong. Opening balances come with it | Imports (Phase 4) and debt tracking (Phase 6) put an account on most transactions |
 | Cross-currency transfers | They need an exchange rate and a rule for which rate. Both accounts and the amount must share one currency | A decision on the multi-currency policy (Phase 5) |
 | Groups | Phase 3 is between the user and individual friends. A group needs its own membership and balances across members | Users asking to split one trip across many people repeatedly |
 | Percentage and share-count splits | Equal and exact amounts cover the common cases | Users asking for "60/40" or "2 shares" splits |
 | Currency conversion for balances | Each balance is per currency, which is exact; conversion needs a rate source and a policy | The multi-currency policy (Phase 5) |
 | Push or email notices | Notices are in-app only, shown when the friend next opens the app | An email provider exists, and users say they miss changes |
 | Undo for a deleted shared expense | Deleting is a hard delete; the audit log keeps the snapshot but nothing restores it | Users deleting by mistake |
-| A friend tagging their own account on a settlement | `friend_account_id` is read but nothing sets it | A request, or when account balances arrive |
+| Loan amortization, payoff estimates and generated installments | The plan records lender terms and tracks actual transfers | A separate feature to model interest and fees from verified lender data |
+| Always-listening or streaming voice | A bounded recording supports short finance requests and review before submission | A measured need for longer or interactive voice sessions |
 | Email provider | Only the console sender exists: it prints the email in the API log outside production and sends nothing in production | Before real users need "Forgot password?" to work |
 | Two-factor sign-in | Out of scope for Phase 2; sessions and password reset came first | After an email provider exists, or an authenticator-app option is chosen |
 | Hand-made merchant rules | Rules are only learned from saves; there is no "never learn this merchant" switch | Users asking to teach or block a merchant |
