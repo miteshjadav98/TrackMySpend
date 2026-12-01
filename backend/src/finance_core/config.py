@@ -7,10 +7,11 @@ come from Secret Manager via Cloud Run environment bindings.
 
 from __future__ import annotations
 
+import re
 from functools import lru_cache
 from typing import Annotated, Literal
 
-from pydantic import Field, SecretStr, field_validator
+from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 Environment = Literal["local", "test", "staging", "production"]
@@ -72,6 +73,16 @@ class Settings(BaseSettings):
     rate_limit_password_reset_per_ip_per_hour: int = 20
     rate_limit_invite_code_per_hour: int = 5
 
+    # --- push-to-talk (Google Cloud Speech-to-Text V2, opt-in) ------------------------
+    voice_enabled: bool = False
+    voice_location: str = "eu"
+    voice_model: str = "chirp_3"
+    voice_timeout_seconds: float = Field(default=15.0, gt=0, le=30.0)
+    rate_limit_voice_per_user_per_minute: int = Field(default=4, ge=1)
+    rate_limit_voice_per_user_per_day: int = Field(default=30, ge=1)
+    rate_limit_voice_per_ip_per_minute: int = Field(default=20, ge=1)
+    rate_limit_voice_per_ip_per_day: int = Field(default=300, ge=1)
+
     # --- LLM (Gemini on Vertex AI) ----------------------------------------------------
     llm_provider: Literal["gemini", "rules"] = "rules"
     gcp_project: str | None = None
@@ -105,6 +116,16 @@ class Settings(BaseSettings):
 
     # --- cache --------------------------------------------------------------------------
     cache_summary_ttl_seconds: int = Field(default=600, ge=10)
+
+    @model_validator(mode="after")
+    def _validate_voice(self) -> Settings:
+        if not self.voice_enabled:
+            return self
+        if not self.gcp_project or not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,62}", self.gcp_project):
+            raise ValueError("A valid GCP_PROJECT is required when VOICE_ENABLED=true")
+        if self.voice_location not in ("eu", "us") or self.voice_model != "chirp_3":
+            raise ValueError("Unsupported VOICE_LOCATION and VOICE_MODEL combination")
+        return self
 
     @field_validator("allowed_origins", mode="before")
     @classmethod

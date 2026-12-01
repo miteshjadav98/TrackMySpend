@@ -21,10 +21,12 @@ from finance_core.clock import Clock, SystemClock
 from finance_core.config import Settings
 from finance_core.database import create_engine, create_session_factory
 from finance_core.email_sender import ConsoleEmailSender, EmailSender
+from finance_core.google_speech import GoogleSpeechTranscriber
 from finance_core.imports.categorise import StatementCategorizer
 from finance_core.imports.maintenance import prune_import_previews
 from finance_core.llm import LLMClient, build_llm_client
 from finance_core.llm.statement_categories import build_statement_categorizer
+from finance_core.speech import SpeechTranscriber
 from finance_core.workflows.state import AgentDeps
 
 logger = logging.getLogger(__name__)
@@ -64,6 +66,7 @@ class AppContainer:
     agent: FinanceAgent
     chat: ChatService
     statement_categorizer: StatementCategorizer | None = None
+    speech_transcriber: SpeechTranscriber | None = None
     background: set[asyncio.Task[Any]] = field(default_factory=set)
 
     def spawn(self, coro: Coroutine[Any, Any, T]) -> asyncio.Task[T]:
@@ -95,6 +98,16 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     email_sender: EmailSender = getattr(app.state, "email_sender", None) or ConsoleEmailSender(
         settings.environment
     )
+    speech_transcriber: SpeechTranscriber | None = None
+    if settings.voice_enabled and settings.gcp_project:
+        speech_transcriber = getattr(app.state, "speech_transcriber_override", None) or (
+            GoogleSpeechTranscriber(
+                project=settings.gcp_project,
+                location=settings.voice_location,
+                model=settings.voice_model,
+                timeout_seconds=settings.voice_timeout_seconds,
+            )
+        )
     try:
         async with open_checkpointer(settings) as checkpointer:
             deps = AgentDeps(
@@ -122,6 +135,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
                 agent=agent,
                 chat=ChatService(deps, agent, lock=lock, rate_limiter=rate_limiter),
                 statement_categorizer=statement_categorizer,
+                speech_transcriber=speech_transcriber,
             )
             app.state.container = container
             logger.info(
