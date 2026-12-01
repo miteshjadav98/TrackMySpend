@@ -357,3 +357,46 @@ The English live regression passed 59/60, including all eight report cases. The 
 translation pass covers account and split questions, shared-expense receipts, friend balances
 and settlements. All 77 focused chat integration tests passed after that pass. Full bill
 and loan chat intent coverage is tracked in Ticket 07.
+
+## Phase 6 integration and final verification — 1 December 2026
+
+Tickets 05, 06, and 07 were merged locally into `phase-6/integration` as
+`be9f947`, `9fb72d9`, and `85739cc`. The completed mic/frequency UI is in
+`f4ce02e` and liability chat is in `776d275`, authored by Mitesh Jadav with the
+requested email. Ticket 08 proceeds on `phase-6/t08-docs-verification`.
+
+The owner preview at http://localhost:3000 uses the existing
+`moneymoney_phase6_local` database and Redis index 12. The API on port 8000 now
+uses `LLM_PROVIDER=gemini`, `VOICE_ENABLED=true`, and the existing Google project.
+The exact last-month spending question was classified by Gemini as
+`spending_summary` with `last_month` without fallback. Earlier preview chat turns
+used the offline parser. Speech transcription was already live.
+
+Owner acceptance can cover a known and unknown account balance, a reviewed bill
+and loan plan, confirmed repayment, a report by explicit month/currency, and voice
+record/stop/review/edit/send/cancel. Repeat at desktop and mobile widths, in light
+and dark themes, and using keyboard controls. New expenses dated yesterday may
+belong to the prior month at the December boundary.
+
+The final report is `docs/phase-6-report.md`. It records local checks, repeated
+live text evaluation, the 100,000-movement benchmark, review findings, and remaining
+release gates. The consented voice accuracy corpus, hosted CI, and owner acceptance
+remain pending. Main remains at the accepted Phase 5 release.
+
+Docker cleanup removed the superseded Ticket 06 API/web images and cleared unused
+build cache. Current Ticket 07 images and active Postgres/Redis services remain.
+The local FFmpeg wrapper now uses `moneymoney-api:t07-local`.
+
+Ticket 08 final backend verification passed 936 tests with two opt-in tests
+skipped. The live provider corpus was executed separately. Static checks and
+migration drift passed after the loan-cycle and CORS fixes.
+
+The final API image rebuilt as `moneymoney-api:t08-local` after the review fixes.
+The previous API image was removed and unused build cache cleared again. The
+current web image remains `moneymoney-web:t07-local`. Both containers required for
+Postgres and Redis are healthy, and the Gemini/voice preview remains live.
+
+Ticket 08's fixes, benchmark runner, raw synthetic evaluation evidence, and final
+report are committed and integrated locally into `phase-6/integration`. The branch
+has not been published during this work. Hosted CI, the consented voice evaluation,
+and owner acceptance remain the release gates before a main-branch merge.

@@ -10,9 +10,9 @@ model's memory.
 - **Core:** domain services, Postgres, Redis, LangGraph workflow, Gemini on Vertex AI
   (`backend`, the `finance-core` library shared by the API and the future MCP server)
 
-Status: Phases 1–5 are built (see [Roadmap](#roadmap)). See
-[docs/architecture.md](docs/architecture.md) for the design and
-[docs/phase-5-report.md](docs/phase-5-report.md) for the latest verification and limits.
+Phase 6 is implemented locally. Owner acceptance, hosted CI, and the consented voice
+accuracy evaluation are pending. See the [roadmap](#roadmap), [architecture](docs/architecture.md),
+and [Phase 6 verification report](docs/phase-6-report.md).
 
 ## What you can do
 
@@ -28,6 +28,18 @@ Status: Phases 1–5 are built (see [Roadmap](#roadmap)). See
   next one the same way. A category you pick or name always wins: "If you pick or name a
   category, I use it; otherwise I use what you used last time for that merchant; otherwise I
   guess, or ask."
+
+### Chat in English, Hinglish or Gujarati
+
+Choose **Settings → Profile → Assistant language** for chat replies and questions. **Number
+format** stays independent. The chat accepts mixed scripts and preserves account, merchant
+and friend names as entered. Try “Aaj dinner pe dedh sau rupaye kharch kiya” or “મારું
+HDFC બેલેન્સ બતાવો”. Supported lakh, crore and fractional expressions resolve to exact amounts.
+The assistant asks for a figure when the wording is ambiguous.
+
+With push-to-talk enabled, choose a recording language and press the microphone next to
+**Send**. Press **Stop and transcribe**, then review the text. You can edit it, discard it, or
+press **Send** to start an ordinary chat turn. [Voice setup](#push-to-talk-transcription).
 
 ### Split with friends
 
@@ -45,17 +57,40 @@ Status: Phases 1–5 are built (see [Roadmap](#roadmap)). See
 
 - Transactions page: search, filter, edit (safe against two tabs editing at once), delete
   and restore. A running monthly tally sits above the chat.
-- **Accounts:** add your bank accounts, credit cards, wallets and cash in Settings; rename,
-  re-kind or archive them. Tag an expense or income with one ("paid 300 for lunch from HDFC")
-  and filter the transactions page by account.
+- **Accounts:** add, rename or archive bank accounts, credit cards, wallets, cash and loans in
+  **Settings**. Tag an expense or income with an account ("paid 300 for lunch from HDFC") and
+  filter the transactions page by account.
 - **Transfers:** move money between your own accounts, in chat ("moved 5000 from HDFC to
   Paytm", "withdrew 2000 from SBI", "paid the credit card bill from HDFC") or with Add
-  transaction on the transactions page. A transfer is never income or expense, so it stays out
-  of every total.
+  transaction on the transactions page. Transfers affect account balances and stay out of
+  spending and income totals.
 - **Merchant rules** in Settings: see what was learned, change a rule's category, or forget it.
 - **Statement imports** on the Transactions page: upload a CSV or Excel statement into one
   account, review suggested categories, duplicates and transfers, then import selected rows.
   Find past imports and undo them from the Imports list.
+
+### Track balances and payments due
+
+- Open **Accounts**, select an account and choose **Set opening balance**. Enter the amount held
+  or owed at the start of the chosen date. Choose **Overdraft** for a negative asset balance or
+  **Credit balance** for a negative liability balance. The account detail shows the running balance
+  from that date and lets you correct the opening balance.
+- The overview shows known assets, liabilities and net position separately for each currency. It
+  names the accounts with unknown balances and excludes them from the totals. Set an opening
+  balance from a known figure on a specific date. A movement in another currency can also leave
+  a balance unknown.
+- In a credit card’s detail view, record the statement period, statement date, due date, total and
+  optional minimum. A payment from a bank account is a transfer. It applies first to the oldest
+  unpaid bill that had been issued on the payment date. The card detail shows paid and remaining
+  amounts. The payment allocation API supports corrections. Any excess still reduces the card
+  balance. [Bill and payment allocation details](docs/architecture.md#credit-card-bills-and-loan-plans).
+- In a loan’s detail view, set a lender, repayment schedule and next due date. Add an installment
+  amount to track progress against it. Borrowing moves money from the loan into an asset account.
+  Repayment moves money back into the loan. Advance or skip the reminder in the plan.
+- In chat, ask “What is my HDFC balance?”, “Show my net position” or “What is my next due payment?”.
+  To record a payment, try “Paid 15000 credit card bill from HDFC”. Review the account, date and
+  amount before confirming. Chat can also record or update a bill and record a loan plan by asking
+  for any missing details.
 
 ### Understand your spending with Reports
 
@@ -107,7 +142,7 @@ Exact transaction drill-down also accepts `uncategorized=true`, `merchantKey`, o
 | 3 | Split expenses with friends, Splitwise-style: "me and Jaymin spent 1000 on pizza, split it"; who owes whom, settling up, and the friend sees it in their own records | Done |
 | 4 | CSV and Excel bank and card statements, with preview, duplicate detection, categorisation, transfers and undo | Done |
 | 5 | Charts and deterministic insights; exact totals stay separate by currency | Built on `phase-5/integration` |
-| 6 | Voice and Indian languages (Gujarati, Hinglish, lakh/crore), debt and credit-card bill tracking | Planning on `phase-6/integration` |
+| 6 | Account balances, credit card bills, loan plans, English/Hinglish/Gujarati chat and opt-in push-to-talk | Implemented locally. Owner acceptance, hosted CI, and full voice accuracy evaluation pending |
 | 7 | MCP server over the same domain services (OAuth 2.1, confirmation before writes) | Planned |
 
 Phase 2 in detail:
@@ -223,18 +258,21 @@ ones you are most likely to touch:
 | --- | --- | --- |
 | `ENVIRONMENT` | `local` | `local`, `test`, `staging`, `production` |
 | `DATABASE_URL` | local compose Postgres | `postgresql://…`; the driver prefix is added for you |
-| `REDIS_URL` | local compose Redis | Cache, rate limits and locks only; the app keeps working without it |
+| `REDIS_URL` | local compose Redis | Cache, rate limits and locks. Ledger reads continue from Postgres during an outage. Voice pauses until quota checks recover |
 | `ALLOWED_ORIGINS` | `http://localhost:3000` | Comma-separated. Used for CORS and the cookie-write origin check |
 | `WEB_BASE_URL` | `http://localhost:3000` | Where the web app is served; password reset links point here |
 | `RATE_LIMIT_PASSWORD_RESET_PER_EMAIL_PER_HOUR` | `5` | Reset emails per address per hour (counted even when no account exists, so the limit reveals nothing) |
 | `RATE_LIMIT_PASSWORD_RESET_PER_IP_PER_HOUR` | `20` | Reset requests per client IP per hour |
 | `COOKIE_SECURE` | `true` | Set `false` only for plain-http local dev |
 | `LLM_PROVIDER` | `rules` | `rules` (offline) or `gemini` |
-| `GCP_PROJECT`, `VERTEX_LOCATION` | –, `global` | Vertex AI project and endpoint |
+| `GCP_PROJECT`, `VERTEX_LOCATION` | –, `global` | Google Cloud project for Vertex AI and voice. Vertex location applies to the chat model |
 | `LLM_UNDERSTAND_MODEL`, `LLM_UNDERSTAND_THINKING` | `gemini-3.5-flash-lite`, `low` | Chosen from the eval set; see the config comments |
 | `LLM_FALLBACK_TO_RULES` | `true` | Degrade to the rules engine instead of failing a turn |
 | `VOICE_ENABLED` | `false` | Show push-to-talk in chat and accept authenticated recordings |
 | `VOICE_LOCATION`, `VOICE_MODEL` | `eu`, `chirp_3` | Google Speech-to-Text V2 with Chirp 3 in `eu` or `us` |
+| `VOICE_TIMEOUT_SECONDS` | `15` | Speech provider deadline |
+| `RATE_LIMIT_VOICE_PER_USER_PER_MINUTE`, `RATE_LIMIT_VOICE_PER_USER_PER_DAY` | `4`, `30` | Transcription requests per signed-in user |
+| `RATE_LIMIT_VOICE_PER_IP_PER_MINUTE`, `RATE_LIMIT_VOICE_PER_IP_PER_DAY` | `20`, `300` | Transcription requests per client IP |
 | `LOG_JSON` | `true` | JSON logs for Cloud Logging; `false` gives readable local logs |
 | `FORWARDED_ALLOW_IPS` | `127.0.0.1` | Proxies trusted for `X-Forwarded-For` (used by rate limits) |
 | `DATABASE_PREPARED_STATEMENTS` | `false` | Keep `false` behind a transaction-mode pooler |
@@ -244,17 +282,18 @@ per environment without code changes.
 
 ### Push-to-talk transcription
 
-Set `VOICE_ENABLED=true` on the API after the live release gate passes. The API uses
-`GCP_PROJECT` and Application Default Credentials with the Speech-to-Text API enabled
-and the Speech Client role for its identity. The API image
-includes FFmpeg. For native development, put FFmpeg on `PATH`. Use HTTPS or localhost
-for microphone access.
+Voice is off by default. For local testing, set `VOICE_ENABLED=true` on the API and use HTTPS
+or localhost. Set `GCP_PROJECT` to a project with Speech-to-Text enabled and give the API's
+Application Default Credentials the Speech Client role. The API image includes FFmpeg. Native
+API runs need FFmpeg on `PATH`. Production enablement awaits the full consented accuracy
+evaluation. [Voice evaluation instructions](tests/evals/voice.md).
 
-The user chooses English, Hindi / Hinglish or Gujarati and can edit the result in the
-chat composer. Recordings are capped at 45 seconds and 8 MB. The API processes clips in
-memory and sends the audio to Google for recognition. A transcript becomes part of chat
-history only when the user sends it. Voice pauses when Redis is unavailable so request
-limits still protect provider quota.
+The browser shows live frequency bars while recording. A clip can be up to 45 seconds or
+8 MB, whichever comes first. MoneyMoney handles the clip in memory, sends it to Google
+for recognition and discards its server-side audio and unsent transcript after the
+request. A retryable failure keeps the clip temporarily in the current browser tab so you
+can retry, re-record or cancel. A transcript becomes part of chat history only when you
+press **Send**. Typed chat remains available when recording or transcription is unavailable.
 
 ### Finding a password reset link locally
 
@@ -408,7 +447,8 @@ docker compose up -d
 npm run test:api
 ```
 
-588 tests pass today (plus one skipped: the opt-in live eval).
+See the latest local results and pending release checks in the
+[Phase 6 verification report](docs/phase-6-report.md).
 
 - **Unit:** money, dates and periods, reconciliation, workflow logic, category precedence,
   merchant keys, device labels, transfer and "paid from" phrasing, the console email sender,

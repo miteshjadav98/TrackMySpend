@@ -1,0 +1,70 @@
+{
+  "recordedAt": "2026-12-01T03:21:23.257496+00:00",
+  "fixtureToday": "2026-11-24",
+  "syntheticMovements": 100000,
+  "postgresVersion": "17.12",
+  "host": "Darwin arm64",
+  "cache": "Redis bypassed. Postgres and OS buffers retained. One warm-up per operation.",
+  "timing": "Direct service query, money formatting and JSON serialization",
+  "distribution": "Five years, INR, 70% expenses, 10% income, 20% transfers",
+  "expectedBalanceMinor": 343870000,
+  "targetP95Ms": 1000,
+  "results": [
+    {
+      "operation": "single_account_balance",
+      "samples": 20,
+      "p50Ms": 23.9,
+      "p95Ms": 34.91,
+      "maxMs": 41.6,
+      "jsonBytes": 390
+    },
+    {
+      "operation": "accounts_overview",
+      "samples": 20,
+      "p50Ms": 32.15,
+      "p95Ms": 32.9,
+      "maxMs": 33.2,
+      "jsonBytes": 1105
+    },
+    {
+      "operation": "account_ledger_page",
+      "samples": 20,
+      "p50Ms": 120.17,
+      "p95Ms": 124.75,
+      "maxMs": 125.05,
+      "jsonBytes": 15447,
+      "pageOffset": 0,
+      "pageRows": 50
+    },
+    {
+      "operation": "account_ledger_page",
+      "samples": 20,
+      "p50Ms": 117.75,
+      "p95Ms": 120.81,
+      "maxMs": 121.48,
+      "jsonBytes": 15448,
+      "pageOffset": 50,
+      "pageRows": 50
+    },
+    {
+      "operation": "account_ledger_page",
+      "samples": 20,
+      "p50Ms": 137.76,
+      "p95Ms": 140.95,
+      "maxMs": 143.32,
+      "jsonBytes": 15462,
+      "pageOffset": 50000,
+      "pageRows": 50
+    },
+    {
+      "operation": "account_ledger_page",
+      "samples": 20,
+      "p50Ms": 140.65,
+      "p95Ms": 143.15,
+      "maxMs": 147.35,
+      "jsonBytes": 15305,
+      "pageOffset": 99950,
+      "pageRows": 50
+    }
+  ]
+}

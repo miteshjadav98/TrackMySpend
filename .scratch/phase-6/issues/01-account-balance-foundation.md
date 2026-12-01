@@ -16,7 +16,7 @@ Accounts; Scale, failure and operations plan.
 - [x] Account kind supports `loan`; create/update/view supports an optional signed anchor amount and
   local date, with explicit held/owed/overdraft/credit meaning, without changing the fixed currency
   or weakening active-name uniqueness.
-- [ ] Cross-boundary asset/liability kind changes cannot reinterpret an existing anchor; card bills
+- [x] Cross-boundary asset/liability kind changes cannot reinterpret an existing anchor; card bills
   and debt plans prevent incompatible kind changes.
 - [x] Accounts without anchors return an explicit unknown balance; no service or UI formats unknown
   as zero.

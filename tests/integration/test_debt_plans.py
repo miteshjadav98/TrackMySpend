@@ -76,6 +76,36 @@ async def test_concurrent_due_actions_advance_once_and_keep_the_original_month_d
     assert (await client.get("/api/v1/transactions")).json()["items"] == []
 
 
+async def test_repayment_counts_only_in_its_monthly_due_cycle(client: httpx.AsyncClient) -> None:
+    await register(client)
+    bank = await _account(client, "Bank")
+    loan = await _account(client, "Loan", kind="loan")
+    url = f"{PLANS}/{loan['id']}"
+    created = await client.put(url, json={**PLAN, "nextDueDate": "2026-07-31"})
+    assert created.status_code == 200, created.text
+    repayment = await _transfer(client, bank, loan, "25")
+    assert repayment["occurredOn"] == "2026-10-24"
+
+    state = (await client.get(url)).json()
+    overdue_dates = ("2026-07-31", "2026-08-31", "2026-09-30")
+    for due in overdue_dates:
+        plan = state["plan"]
+        assert plan["nextDueDate"] == due
+        assert plan["dueState"] == "overdue"
+        assert plan["paidThisCycle"]["amountMinor"] == 0
+        assert [row["transactionId"] for row in state["recentRepayments"]] == [repayment["id"]]
+        advanced = await client.post(
+            f"{url}/due", json={"action": "advance", "expectedNextDueDate": due}
+        )
+        assert advanced.status_code == 200, advanced.text
+        state = advanced.json()
+
+    assert state["plan"]["nextDueDate"] == "2026-10-31"
+    assert state["plan"]["dueState"] == "paid"
+    assert state["plan"]["paidThisCycle"]["amountMinor"] == 2500
+    assert [row["transactionId"] for row in state["recentRepayments"]] == [repayment["id"]]
+
+
 async def test_only_owned_loan_accounts_can_have_a_plan(
     make_client: Callable[[], httpx.AsyncClient],
 ) -> None:
