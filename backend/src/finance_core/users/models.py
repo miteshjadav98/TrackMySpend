@@ -13,6 +13,7 @@ from finance_core.database.base import (
     updated_at_column,
     uuid_pk,
 )
+from finance_core.users.context import AssistantLanguage
 
 
 class User(Base):
@@ -42,7 +43,13 @@ class FinancialProfile(Base):
     """Long-term, user-controlled preferences that change how input is interpreted."""
 
     __tablename__ = "financial_profiles"
-    __table_args__ = {"schema": SCHEMA_IDENTITY}
+    __table_args__ = (
+        CheckConstraint(
+            "assistant_language IN ('english', 'hinglish', 'gujarati')",
+            name="assistant_language",
+        ),
+        {"schema": SCHEMA_IDENTITY},
+    )
 
     user_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey(f"{SCHEMA_IDENTITY}.users.id", ondelete="CASCADE"), primary_key=True
@@ -50,6 +57,9 @@ class FinancialProfile(Base):
     base_currency: Mapped[str] = mapped_column(String(3))
     timezone: Mapped[str] = mapped_column(String(64))
     locale: Mapped[str] = mapped_column(String(16))
+    assistant_language: Mapped[AssistantLanguage] = mapped_column(
+        String(10), server_default="english"
+    )
     created_at: Mapped[datetime] = created_at_column()
     updated_at: Mapped[datetime] = updated_at_column()
 

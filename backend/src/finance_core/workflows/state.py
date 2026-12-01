@@ -22,7 +22,7 @@ from finance_core.cache.redis import RedisClient
 from finance_core.clock import Clock
 from finance_core.config import Settings
 from finance_core.llm.base import LLMClient
-from finance_core.users.context import UserContext
+from finance_core.users.context import AssistantLanguage, UserContext
 
 
 class HistoryEntry(TypedDict):
@@ -90,6 +90,7 @@ class TurnContext:
     locale: str
     today: date
     request_id: str | None = None
+    assistant_language: AssistantLanguage = "english"
 
     @property
     def user(self) -> UserContext:
@@ -98,6 +99,7 @@ class TurnContext:
             base_currency=self.base_currency,
             timezone=self.timezone,
             locale=self.locale,
+            assistant_language=self.assistant_language,
         )
 
 

@@ -10,16 +10,19 @@ import argparse
 import asyncio
 import json
 import statistics
+from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 from finance_core.config import Settings
 from finance_core.llm import prompts
 from finance_core.llm.gemini import GeminiLLMClient
 from finance_core.llm.resilient import ResilientLLMClient
 from finance_core.llm.rules import RulesLLMClient
+from finance_core.users.context import AssistantLanguage
 from finance_core.workflows.reconcile import reconcile
+from tests.evals.indian_language_cases import INDIAN_LANGUAGE_CASES
 from tests.evals.understanding_cases import CASES, check
 from tests.unit.test_understanding_eval import ACCOUNTS, FRIENDS, TODAY, _request
 
@@ -31,22 +34,32 @@ async def evaluate(args: argparse.Namespace) -> dict[str, Any]:
         GeminiLLMClient(settings), RulesLLMClient(), timeout_seconds=settings.llm_timeout_seconds
     )
     semaphore = asyncio.Semaphore(args.concurrency)
+    cases = INDIAN_LANGUAGE_CASES if args.indian_languages else CASES
 
     async def score(case: dict[str, Any]) -> dict[str, Any]:
         async with semaphore:
             try:
-                result = await client.understand(_request(case["text"]))
-                final = reconcile(
-                    result.understanding,
-                    case["text"],
-                    today=TODAY,
-                    locale="en-IN",
-                    account_names=ACCOUNTS,
-                    friend_names=FRIENDS,
+                request = replace(
+                    _request(case["text"]),
+                    assistant_language=cast(AssistantLanguage, case.get("language", "english")),
+                )
+                result = await client.understand(request)
+                final = (
+                    result.understanding
+                    if result.source == "rules"
+                    else reconcile(
+                        result.understanding,
+                        case["text"],
+                        today=TODAY,
+                        locale="en-IN",
+                        account_names=ACCOUNTS,
+                        friend_names=FRIENDS,
+                    )
                 )
                 return {
                     "text": case["text"],
                     "reportCase": case.get("intent") == "spending_report",
+                    "moneyCase": bool(case.get("transactions") or case.get("settlement")),
                     "rawProblems": ["Provider unavailable; rules fallback"]
                     if result.degraded
                     else check(case, result.understanding),
@@ -59,6 +72,7 @@ async def evaluate(args: argparse.Namespace) -> dict[str, Any]:
                 return {
                     "text": case["text"],
                     "reportCase": case.get("intent") == "spending_report",
+                    "moneyCase": bool(case.get("transactions") or case.get("settlement")),
                     "rawProblems": [type(exc).__name__],
                     "degraded": False,
                     "problems": [type(exc).__name__],
@@ -67,7 +81,7 @@ async def evaluate(args: argparse.Namespace) -> dict[str, Any]:
 
     runs = []
     for index in range(args.runs):
-        scores = await asyncio.gather(*(score(case) for case in CASES))
+        scores = await asyncio.gather(*(score(case) for case in cases))
         latencies = [item["latencyMs"] for item in scores if item["latencyMs"] is not None]
         correct = sum(not item["problems"] for item in scores)
         raw_correct = sum(not item["rawProblems"] for item in scores)
@@ -81,6 +95,8 @@ async def evaluate(args: argparse.Namespace) -> dict[str, Any]:
             "fallbackCount": sum(item["degraded"] for item in scores),
             "reportCases": report_count,
             "reportCorrect": report_correct,
+            "moneyCases": sum(item["moneyCase"] for item in scores),
+            "moneyCorrect": sum(item["moneyCase"] and not item["problems"] for item in scores),
             "p50Ms": statistics.median(latencies) if latencies else None,
             "p95Ms": statistics.quantiles(latencies, n=20, method="inclusive")[18]
             if len(latencies) > 1
@@ -97,6 +113,7 @@ async def evaluate(args: argparse.Namespace) -> dict[str, Any]:
         "recordedAt": datetime.now(UTC).isoformat(),
         "pipeline": "production provider + rules fallback + reconciliation",
         "promptVersion": prompts.UNDERSTAND_PROMPT_VERSION,
+        "languagePrompt": "understand_indian_v1" if args.indian_languages else None,
         "model": settings.llm_understand_model,
         "thinking": settings.llm_understand_thinking,
         "runs": runs,
@@ -109,11 +126,19 @@ def main() -> None:
     parser.add_argument("--concurrency", type=int, default=4)
     parser.add_argument("--env-file", default=".env")
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--indian-languages", action="store_true")
     args = parser.parse_args()
     if not 1 <= args.runs <= 10 or not 1 <= args.concurrency <= 8:
         parser.error("Use 1–10 runs and 1–8 concurrent requests")
     report = asyncio.run(evaluate(args))
     args.output.write_text(json.dumps(report, indent=2) + "\n")
+    if args.indian_languages:
+        if any(
+            run["correct"] < run["cases"] * 0.95 or run["moneyCorrect"] != run["moneyCases"]
+            for run in report["runs"]
+        ):
+            raise SystemExit("Language evaluation missed 95% overall or an exact-money case.")
+        return
     if any(
         run["correct"] < run["cases"] * 0.9 or run["reportCorrect"] != run["reportCases"]
         for run in report["runs"]

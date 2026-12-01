@@ -248,6 +248,7 @@ class ChatService:
                 base_currency=user_ctx.base_currency,
                 timezone=user_ctx.timezone,
                 locale=user_ctx.locale,
+                assistant_language=user_ctx.assistant_language,
                 today=user_ctx.today(self._deps.clock),
                 request_id=request_id,
             )

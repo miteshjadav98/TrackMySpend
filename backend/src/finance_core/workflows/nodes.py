@@ -50,6 +50,7 @@ from finance_core.llm.base import (
 from finance_core.llm.rules import RulesLLMClient
 from finance_core.llm.schemas import BalanceSpec, PeriodSpec, ReportSpec, SearchSpec, SettlementSpec
 from finance_core.merchants.service import MerchantRuleService
+from finance_core.money import has_unsupported_fraction
 from finance_core.reports.service import ReportService
 from finance_core.transactions.schemas import (
     NewTransaction,
@@ -60,6 +61,7 @@ from finance_core.transactions.schemas import (
 from finance_core.transactions.service import TransactionService
 from finance_core.workflows.answers import AnswerApplier, AnswerOutcome, pending_field
 from finance_core.workflows.category_choice import CategoryOption, choose_category
+from finance_core.workflows.chat_language import chat_copy, chat_error
 from finance_core.workflows.drafts import (
     TransactionDraft,
     draft_from_extraction,
@@ -338,9 +340,20 @@ class FinanceNodes:
     async def understand(self, state: FinanceState, runtime: Runtime[TurnContext]) -> Command[str]:
         ctx = runtime.context
         settings = self._deps.settings
-        runtime.stream_writer(status_event("understanding", "Reading your message…"))
+        runtime.stream_writer(
+            status_event("understanding", chat_copy(ctx.assistant_language, "reading"))
+        )
         text = (state.get("user_text") or "")[: settings.agent_max_input_chars]
         followup = state.get("followup")
+        if has_unsupported_fraction(text):
+            return Command(
+                goto="respond",
+                update={
+                    **_TURN_RESET,
+                    "outcome": "unsupported_fraction",
+                    "last_message_id": state.get("message_id"),
+                },
+            )
 
         history = list(state.get("history") or [])
         if followup:
@@ -359,6 +372,7 @@ class FinanceNodes:
             timezone=ctx.timezone,
             base_currency=ctx.base_currency,
             locale=ctx.locale,
+            assistant_language=ctx.assistant_language,
             categories=[CategoryHint(c.slug, c.name, c.kind) for c in categories],
             accounts=[account.name for account in accounts],
             friends=[friend.name for friend in friends],
@@ -596,6 +610,7 @@ class FinanceNodes:
                     ),
                     friend_options=friends,
                     notice=state.get("notice"),
+                    language=ctx.assistant_language,
                 )
                 return Command(
                     goto="clarify",
@@ -693,7 +708,7 @@ class FinanceNodes:
         - each draft has a deterministic id -> per-row idempotency key;
         - check-before-act on the originating message catches a re-extracted retry."""
         ctx = runtime.context
-        runtime.stream_writer(status_event("saving", "Saving…"))
+        runtime.stream_writer(status_event("saving", chat_copy(ctx.assistant_language, "saving")))
         drafts = _drafts(state)
         if not drafts:
             return {"outcome": "nothing_to_record"}
@@ -947,7 +962,7 @@ class FinanceNodes:
         was named. Not retried automatically: a settlement has no idempotency key, so a retry
         after a lost commit acknowledgement would record it twice."""
         ctx = runtime.context
-        runtime.stream_writer(status_event("saving", "Saving…"))
+        runtime.stream_writer(status_event("saving", chat_copy(ctx.assistant_language, "saving")))
         plan = state.get("settlement") or {}
         spec = SettlementSpec.model_validate(plan)
         paid_by_friend = spec.direction == "friend_paid_me"
@@ -991,7 +1006,9 @@ class FinanceNodes:
     async def balances(self, state: FinanceState, runtime: Runtime[TurnContext]) -> dict[str, Any]:
         """Who owes whom, read from the balances the database worked out."""
         ctx = runtime.context
-        runtime.stream_writer(status_event("summarizing", "Checking your balances…"))
+        runtime.stream_writer(
+            status_event("summarizing", chat_copy(ctx.assistant_language, "balances"))
+        )
         spec = BalanceSpec.model_validate(state.get("balance") or {})
         async with self._deps.session_factory() as session:
             friends = await FriendService(session, clock=self._deps.clock).list_friends(ctx.user)
@@ -1034,7 +1051,9 @@ class FinanceNodes:
 
     async def summarize(self, state: FinanceState, runtime: Runtime[TurnContext]) -> dict[str, Any]:
         ctx = runtime.context
-        runtime.stream_writer(status_event("summarizing", "Adding up your transactions…"))
+        runtime.stream_writer(
+            status_event("summarizing", chat_copy(ctx.assistant_language, "summary"))
+        )
         period = self._period(state, ctx)
         async with self._deps.session_factory() as session:
             summary = await ReportService(
@@ -1049,7 +1068,9 @@ class FinanceNodes:
     async def report(self, state: FinanceState, runtime: Runtime[TurnContext]) -> dict[str, Any]:
         """Read a report; only the reporting service computes its financial values."""
         ctx = runtime.context
-        runtime.stream_writer(status_event("reporting", "Preparing your report…"))
+        runtime.stream_writer(
+            status_event("reporting", chat_copy(ctx.assistant_language, "report"))
+        )
         spec = PeriodSpec.model_validate(state.get("period") or {})
         request = ReportSpec.model_validate(state.get("report_request") or {})
         try:
@@ -1079,7 +1100,9 @@ class FinanceNodes:
 
     async def search(self, state: FinanceState, runtime: Runtime[TurnContext]) -> dict[str, Any]:
         ctx = runtime.context
-        runtime.stream_writer(status_event("searching", "Looking through your transactions…"))
+        runtime.stream_writer(
+            status_event("searching", chat_copy(ctx.assistant_language, "search"))
+        )
         spec = SearchSpec.model_validate(state.get("search") or {})
         period = self._period(state, ctx)
         async with self._deps.session_factory() as session:
@@ -1149,23 +1172,35 @@ class FinanceNodes:
                 shared=state.get("shared_saved") or [],
                 added_friends=state.get("added_friends") or [],
                 interaction_id=f"{base_id}-saved",
+                language=ctx.assistant_language,
             )
         elif outcome == "summary" and state.get("summary"):
             text, ui = compose_summary(
                 state["summary"] or {},
                 {"category": (state.get("search") or {}).get("category")},
                 interaction_id=f"{base_id}-summary",
+                language=ctx.assistant_language,
             )
         elif outcome == "report" and state.get("report_result"):
             card = ReportInteraction.model_validate(state["report_result"])
-            text = f"Your {card.currency} {card.kind} report for {card.period.start} to {card.period.end}. Other currencies stay separate."
+            text = (
+                f"Your {card.currency} {card.kind} report for {card.period.start} to {card.period.end}. Other currencies stay separate."
+                if ctx.assistant_language == "english"
+                else chat_copy(ctx.assistant_language, "report_ready").format(
+                    currency=card.currency, start=card.period.start, end=card.period.end
+                )
+            )
             ui = [card]
         elif outcome == "invalid_report_period":
             text = "That report period is invalid. Choose inclusive start and end dates covering at most five years."
         elif outcome == "invalid_report_currency":
             text = "Choose a supported ISO currency for the report."
         elif outcome == "search" and state.get("results"):
-            text, ui = compose_search(state["results"] or {}, interaction_id=f"{base_id}-list")
+            text, ui = compose_search(
+                state["results"] or {},
+                interaction_id=f"{base_id}-list",
+                language=ctx.assistant_language,
+            )
         elif outcome == "settlement_saved" and state.get("settlement_saved"):
             saved = state["settlement_saved"] or {}
             text = compose_settlement_saved(
@@ -1177,12 +1212,14 @@ class FinanceNodes:
                 account=saved["account"],
                 warning=saved["warning"],
                 unmatched_account=saved["unmatchedAccount"],
+                language=ctx.assistant_language,
             )
         elif outcome == "balances" and state.get("balance_answer"):
             answer = state["balance_answer"] or {}
             text = compose_balances(
                 [FriendView.model_validate(f) for f in answer["friends"]],
                 asked_about=answer["askedAbout"],
+                language=ctx.assistant_language,
             )
         elif outcome in ("settlement_unclear", "balance_unclear") and state.get("friend_question"):
             ask = state["friend_question"] or {}
@@ -1191,9 +1228,15 @@ class FinanceNodes:
                 if outcome == "settlement_unclear"
                 else compose_unclear_balance_question
             )
-            text = compose(ask["reason"], ask["name"], ask["options"])
+            text = compose(
+                ask["reason"], ask["name"], ask["options"], language=ctx.assistant_language
+            )
+        elif outcome == "unsupported_fraction":
+            text = chat_copy(ctx.assistant_language, "unclear_amount")
         elif outcome in STATIC_REPLIES:
-            text = STATIC_REPLIES[outcome or ""]
+            text = chat_error(ctx.assistant_language, outcome or "", STATIC_REPLIES[outcome or ""])
+        elif ctx.assistant_language != "english":
+            text = chat_copy(ctx.assistant_language, "help")
         else:
             intent = state.get("intent")
             kind = intent if intent in ("help", "smalltalk", "out_of_scope") else "help"

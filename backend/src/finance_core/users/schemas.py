@@ -10,6 +10,7 @@ from pydantic import Field, field_validator
 
 from finance_core.money import SUPPORTED_CURRENCIES
 from finance_core.schemas import ApiInput, ApiModel
+from finance_core.users.context import AssistantLanguage
 
 _LOCALE_PATTERN = re.compile(r"^[a-z]{2,3}(-[A-Z]{2})?$")
 
@@ -49,6 +50,7 @@ class ProfileView(ApiModel):
     base_currency: str
     timezone: str
     locale: str
+    assistant_language: AssistantLanguage = "english"
 
 
 class MeView(ApiModel):
@@ -61,6 +63,7 @@ class ProfileUpdate(ApiInput):
     base_currency: str | None = None
     timezone: str | None = None
     locale: str | None = None
+    assistant_language: AssistantLanguage | None = None
 
     @field_validator("base_currency")
     @classmethod

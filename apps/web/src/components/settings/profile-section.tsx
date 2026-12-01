@@ -16,6 +16,11 @@ const LOCALES = [
   ["en-US", "English (US): 123,456.00"],
   ["en-GB", "English (UK): 123,456.00"],
 ] as const;
+const ASSISTANT_LANGUAGES = [
+  ["english", "English"],
+  ["hinglish", "Hinglish"],
+  ["gujarati", "Gujarati"],
+] as const;
 
 function timezones(): string[] {
   try {
@@ -63,6 +68,7 @@ function ProfileForm({ me }: { me: MeView }) {
             baseCurrency: String(form.get("baseCurrency")),
             timezone: String(form.get("timezone")),
             locale: String(form.get("locale")),
+            assistantLanguage: ASSISTANT_LANGUAGES.find(([code]) => code === form.get("assistantLanguage"))?.[0],
           },
         }),
       );
@@ -103,6 +109,13 @@ function ProfileForm({ me }: { me: MeView }) {
                 {zone.replace(/_/g, " ")}
               </option>
             ))}
+          </Select>
+        )}
+      </Field>
+      <Field label="Assistant language" hint="Sets your chat language preference. Number formatting is configured separately below.">
+        {({ id, describedBy }) => (
+          <Select id={id} name="assistantLanguage" defaultValue={me.profile.assistantLanguage ?? "english"} aria-describedby={describedBy}>
+            {ASSISTANT_LANGUAGES.map(([code, name]) => <option key={code} value={code}>{name}</option>)}
           </Select>
         )}
       </Field>

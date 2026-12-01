@@ -25,7 +25,13 @@ from finance_core.categories.defaults import (
     infer_category_slug,
     system_category,
 )
-from finance_core.dates import MONTHS, WEEKDAYS, day_first_for_locale, resolve_date_expression
+from finance_core.dates import (
+    LOCAL_RELATIVE_DAYS,
+    MONTHS,
+    WEEKDAYS,
+    day_first_for_locale,
+    resolve_date_expression,
+)
 from finance_core.llm.base import ReplyRequest, UnderstandRequest, UnderstandResult
 from finance_core.llm.reporting import read_report_spec
 from finance_core.llm.schemas import (
@@ -45,23 +51,29 @@ _I = re.IGNORECASE
 
 _EXPENSE_WORDS = re.compile(
     r"\b(spent|spend|spending|paid|pay|paying|bought|buy|buying|purchased|purchase|cost|costs|"
-    r"debited|gave|recharged|ordered|booked|expense|bill|fees?)\b",
+    r"debited|gave|recharged|ordered|booked|expense|bill|fees?)\b"
+    r"|(?<!\w)(?:kharch kiya|खर्च किया|ખર્ચ કર્યા|ખર્ચ કર્યો)(?=$|[\s,.!?।])",
     _I,
 )
 _INCOME_WORDS = re.compile(
     r"\b(received|receive|earned|earn|credited|salary|refund|refunded|cashback|income|bonus|"
-    r"dividends?|interest|reimbursed|reimbursement|deposited|sold|got paid|stipend|freelance)\b",
+    r"dividends?|interest|reimbursed|reimbursement|deposited|sold|got paid|stipend|freelance)\b"
+    r"|(?<!\w)(?:mujhe[^.!?।]{0,50}\bmile|मुझे[^.!?।]{0,50}मिले|મને[^.!?।]{0,50}મળ્યા)"
+    r"(?=$|[\s,.!?।])",
     _I,
 )
 _SEARCH = re.compile(
     r"\b(show|list|find|search|display|view|see)\b.*\b(transactions?|expenses?|spends?|spending|"
     r"payments?|purchases?|income|entries|orders?|bills?|transfers?)\b"
-    r"|\b(biggest|largest|highest|most expensive|smallest)\b",
+    r"|\b(biggest|largest|highest|most expensive|smallest)\b"
+    r"|\b(?:transactions?|expenses?|payments?|transfers?)\b[^.!?।]{0,20}"
+    r"(?<!\w)(?:dikhao|दिखाओ|બતાવો)(?=$|[\s,.!?।])",
     _I,
 )
 _SUMMARY = re.compile(
     r"\b(how much|summary|summari[sz]e|totals?|breakdown|overview|report|my finances|"
-    r"did i (spend|earn)|have i (spent|earned)|what did i spend|where did my money go)\b",
+    r"did i (spend|earn)|have i (spent|earned)|what did i spend|where did my money go)\b"
+    r"|કેટલો\s+ખર્ચ\s+કર્યો|\bkitna\s+kharch\s+kiya\b",
     _I,
 )
 _HELP = re.compile(
@@ -109,7 +121,7 @@ _DESCRIPTION = re.compile(
 # stop at the next keyword, a date, an amount or punctuation.
 _ACCOUNT_NAME = r"(?P<{group}>[A-Za-z][\w&'.-]*(?:\s+(?!{stop}\b)[A-Za-z][\w&'.-]*){{0,3}})"
 _ACCOUNT_STOP = (
-    r"(?:to|into|from|on|via|using|with|by|for|at|in|and|today|yesterday|tonight|last|this|"
+    r"(?:to|into|towards?|from|on|via|using|with|by|for|at|in|and|today|yesterday|tonight|last|this|"
     r"ago|account|a/c|atm)"
 )
 _FROM_ACCOUNT = re.compile(
@@ -130,6 +142,7 @@ _WITHDREW = re.compile(r"\b(withdrew|withdrawn|withdraw|withdrawal|atm)\b", _I)
 # "sent" is a transfer only when both ends are named: "sent 500 to Ramesh" is a payment.
 _SENT = re.compile(r"\b(sent|send|sending)\b", _I)
 _CARD_BILL = re.compile(r"\b(credit\s*card|cc)\s+(bill|dues?|payment)\b", _I)
+_LOCAL_TRANSFER = re.compile(r"\btransfer\b|ट्रांसफर|ટ્રાન્સફર", _I)
 # Trailing words that belong to the phrase, not the name: "from HDFC account".
 _NAME_TAIL = re.compile(r"\s+(account|a/c|acc|bank account)$", _I)
 
@@ -141,6 +154,8 @@ _DATE_EXPRESSIONS = re.compile(
             r"\bday before yesterday\b",
             r"\b(?:yesterday|yday|last night)\b",
             r"\b(?:today|tonight|this morning|this afternoon|this evening)\b",
+            r"(?<!\w)(?:kal|कल|કાલે)(?=$|[\s,.!?।])",
+            rf"(?<!\w)(?:{'|'.join(LOCAL_RELATIVE_DAYS)})(?=$|[\s,.!?।])",
             r"\b\d{1,3}\s+days?\s+ago\b",
             r"\b(?:a|an|one|two|three)\s+(?:days?|weeks?)\s+ago\b",
             rf"\b(?:last|previous)\s+(?:{_WEEKDAY_ALT})\b",
@@ -200,9 +215,21 @@ def detect_merchant(text: str) -> str | None:
     return None
 
 
+def _date_mentions(text: str) -> list[re.Match[str]]:
+    dates = list(_DATE_EXPRESSIONS.finditer(text))
+    if not any("." in match.group() for match in dates):
+        return dates
+    amounts = [mention for mention in find_amounts(text) if mention.has_marker]
+    return [
+        match
+        for match in dates
+        if "." not in match.group()
+        or not any(m.start <= match.start() and match.end() <= m.end for m in amounts)
+    ]
+
+
 def find_date_expression(text: str) -> str | None:
-    match = _DATE_EXPRESSIONS.search(text)
-    return match.group(0) if match else None
+    return next((match.group() for match in _date_mentions(text)), None)
 
 
 def _description(
@@ -256,7 +283,9 @@ def item_segment(text: str, amount: Decimal) -> str:
 
 
 def _strip_dates(text: str) -> str:
-    return _DATE_EXPRESSIONS.sub(" ", text)
+    for match in reversed(_date_mentions(text)):
+        text = text[: match.start()] + " " + text[match.end() :]
+    return text
 
 
 def _account_after(pattern: re.Pattern[str], text: str) -> str | None:
@@ -267,11 +296,35 @@ def _account_after(pattern: re.Pattern[str], text: str) -> str | None:
     return name or None
 
 
-def detect_transfer(segment: str) -> tuple[str | None, str | None, str] | None:
+def detect_transfer(
+    segment: str, account_names: Sequence[str] = ()
+) -> tuple[str | None, str | None, str] | None:
     """(from account, to account, description) when the segment moves money between the
     user's own accounts; None for anything else, so "electricity bill 1200" stays an expense.
     """
     source = _account_after(_FROM_ACCOUNT, segment)
+    if account_names:
+        names = "|".join(
+            re.escape(name) for name in sorted(set(account_names), key=len, reverse=True)
+        )
+        if _LOCAL_TRANSFER.search(segment):
+            pair = re.search(
+                rf"(?<!\w)({names})\s+(?:se|से|થી)\s+({names})"
+                r"(?:\s+credit\s+card\s+(?:mein|me|में|માં)|\s+(?:mein|me|में|માં)"
+                r"|\s+ક્રેડિટ કાર્ડ બિલ માટે)(?=$|[\s,.!?।])",
+                segment,
+                _I,
+            )
+            if pair:
+                return pair.group(1), pair.group(2), "Transfer"
+        if source and _CARD_BILL.search(segment):
+            card = re.search(
+                rf"\btowards?\s+(?:my\s+)?({names})\s+(?:credit\s*card|cc)\s+(?:bill|dues?|payment)\b",
+                segment,
+                _I,
+            )
+            if card:
+                return source, card.group(1), "Credit Card Bill"
     if _CARD_BILL.search(segment):
         return source, "Credit card", "Credit Card Bill"
     if _WITHDREW.search(segment):
@@ -359,7 +412,7 @@ def extract_transactions(
         resolved = (
             resolve_date_expression(date_text, today, day_first=day_first) if date_text else None
         )
-        if transfer := detect_transfer(segment):
+        if transfer := detect_transfer(segment, account_names):
             source, target, label = transfer
             # A transfer has no category, merchant or payment method: only its two accounts.
             results.append(
@@ -464,7 +517,7 @@ def extract_period(text: str, today: date) -> PeriodSpec:
         return PeriodSpec(kind="last_week")
     if re.search(r"\bthis\s+week\b", t):
         return PeriodSpec(kind="this_week")
-    if re.search(r"\b(?:last|previous)\s+month\b", t):
+    if re.search(r"\b(?:last|previous)\s+month\b|\bpichle\s+mahine\b|ગયા\s+મહિનાનો", t):
         return PeriodSpec(kind="last_month")
     if re.search(r"\b(?:last|previous)\s+year\b", t):
         return PeriodSpec(kind="last_year")

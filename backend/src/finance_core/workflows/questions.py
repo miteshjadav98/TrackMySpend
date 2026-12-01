@@ -25,6 +25,8 @@ from finance_core.money import (
 )
 from finance_core.schemas import MoneyAmount
 from finance_core.transactions.schemas import PAYMENT_METHOD_LABELS
+from finance_core.users.context import AssistantLanguage
+from finance_core.workflows.chat_language import chat_copy
 from finance_core.workflows.drafts import Issue, TransactionDraft
 
 _COMMON_CURRENCIES = ("INR", "USD", "EUR", "GBP", "AED", "SGD")
@@ -90,6 +92,7 @@ def build_question(
     account_options: list[AccountView] | None = None,
     friend_options: list[FriendView] | None = None,
     notice: str | None = None,
+    language: AssistantLanguage = "english",
 ) -> ClarificationInteraction | ConfirmationInteraction:
     interaction_id = f"q-{draft.id[:8]}-{issue.field}-{round_number}"
     what = _what(draft)
@@ -107,12 +110,17 @@ def build_question(
 
     if issue.field == "amount_confirm":
         for_what = f" for {what}" if what else ""
+        message = (
+            f"Just to confirm: was it {amount_text}{for_what}?"
+            if language == "english"
+            else chat_copy(language, "amount_confirm").format(amount=amount_text)
+        )
         return ConfirmationInteraction(
             id=interaction_id,
-            message=f"{prefix}Just to confirm: was it {amount_text}{for_what}?",
+            message=prefix + message,
             reason="amount_unverified",
-            confirm_label="Yes, that's right",
-            cancel_label="No, change it",
+            confirm_label=chat_copy(language, "amount_yes"),
+            cancel_label=chat_copy(language, "amount_no"),
             drafts=[draft_preview],
         )
 
@@ -130,6 +138,14 @@ def build_question(
             message = f"How much did you spend on {what}?"
         else:
             message = "What was the amount?"
+        if language != "english":
+            message = (
+                chat_copy(language, "amount_precision").format(
+                    currency=currency, places=exponent(currency)
+                )
+                if issue.reason == "precision" and currency in CURRENCY_EXPONENTS
+                else chat_copy(language, "amount_question")
+            )
         return ClarificationInteraction(
             message=prefix + message,
             field="amount",
@@ -141,8 +157,13 @@ def build_question(
 
     if issue.field == "currency":
         choices = [base_currency, *(c for c in _COMMON_CURRENCIES if c != base_currency)]
+        message = (
+            f"I can't record {draft.currency} yet. Which currency was this in?"
+            if language == "english"
+            else chat_copy(language, "currency_question")
+        )
         return ClarificationInteraction(
-            message=f"{prefix}I can't record {draft.currency} yet. Which currency was this in?",
+            message=prefix + message,
             field="currency",
             input_kind="single_select",
             options=[Option(label=code, value=code) for code in choices],
@@ -153,16 +174,27 @@ def build_question(
 
     if issue.field == "type":
         subject = f"{amount_text} for {what}" if what and amount_text else (amount_text or "this")
+        message = (
+            f"Was {subject} money you spent or money you received?"
+            if language == "english"
+            else chat_copy(language, "type_question")
+        )
         return ClarificationInteraction(
-            message=f"{prefix}Was {subject} money you spent or money you received?",
+            message=prefix + message,
             field="type",
             input_kind="single_select",
             options=[
                 Option(
-                    label="Expense", value="expense", description="Money out", icon="arrow-up-right"
+                    label=chat_copy(language, "expense"),
+                    value="expense",
+                    description="Money out" if language == "english" else None,
+                    icon="arrow-up-right",
                 ),
                 Option(
-                    label="Income", value="income", description="Money in", icon="arrow-down-left"
+                    label=chat_copy(language, "income"),
+                    value="income",
+                    description="Money in" if language == "english" else None,
+                    icon="arrow-down-left",
                 ),
             ],
             **common,
@@ -170,8 +202,13 @@ def build_question(
 
     if issue.field == "category":
         subject = what or (f"this {draft.type}" if draft.type else "this")
+        message = (
+            f"Which category fits {subject}?"
+            if language == "english"
+            else chat_copy(language, "category_question")
+        )
         return ClarificationInteraction(
-            message=f"{prefix}Which category fits {subject}?",
+            message=prefix + message,
             field="category",
             input_kind="single_select",
             options=[Option(label=c.name, value=c.slug, icon=c.icon) for c in category_options],
@@ -184,13 +221,13 @@ def build_question(
     if issue.field in ("friend", "payer", "split"):
         return _sharing_question(
             issue, draft, prefix=prefix, base_currency=base_currency, locale=locale,
-            friends=friend_options or [], common=common,
+            friends=friend_options or [], common=common, language=language,
         )  # fmt: skip
 
     if issue.field in ("account", "to_account"):
         return _account_question(
             issue, draft, prefix=prefix, amount_text=amount_text,
-            accounts=account_options or [], common=common,
+            accounts=account_options or [], common=common, language=language,
         )  # fmt: skip
 
     # date
@@ -202,6 +239,8 @@ def build_question(
         message = f"Which day do you mean by “{draft.date_text}”?"
     else:
         message = "Which day was this?"
+    if language != "english":
+        message = chat_copy(language, "date_question")
     return ClarificationInteraction(
         message=prefix + message,
         field="date",
@@ -220,6 +259,7 @@ def _sharing_question(
     locale: str,
     friends: list[FriendView],
     common: dict[str, object],
+    language: AssistantLanguage,
 ) -> ClarificationInteraction:
     """What a shared expense still needs: which friend a name means, who it is split with when
     a friend paid, or what each person had."""
@@ -230,14 +270,17 @@ def _sharing_question(
                 Option(label=f.name, value=str(f.id), description=f.email)
                 for f in matching_friends(person.said, friends)
             ]
-            message = f"Which {person.said} do you mean?"
+            message = chat_copy(language, "which_friend").format(name=person.said)
         else:
             # Existing friends stay on offer, so a misspelt name is one tap from the right person.
-            options = [Option(label=f"Yes, add {person.display_name()}", value="add")] + [
+            name = person.display_name()
+            options = [
+                Option(label=chat_copy(language, "confirm_friend").format(name=name), value="add")
+            ] + [
                 Option(label=f.name, value=str(f.id), description=f.email)
                 for f in friends[:_MAX_FRIEND_OPTIONS]
             ]
-            message = f"Add {person.display_name()} as a new friend?"
+            message = chat_copy(language, "add_friend").format(name=name)
         return ClarificationInteraction(
             message=prefix + message, field="friend", input_kind="single_select",
             options=options, **common,
@@ -245,15 +288,14 @@ def _sharing_question(
     if issue.field == "payer":
         payer = next(p.display_name() for p in draft.people if p.paid)
         return ClarificationInteraction(
-            message=(
-                f"{prefix}A bill {payer} paid can only be split between you and the friend who "
-                "paid. What should I do?"
-            ),
+            message=prefix + chat_copy(language, "payer_question").format(name=payer),
             field="payer",
             input_kind="single_select",
             options=[
-                Option(label="I paid it, split with everyone", value="i_paid"),
-                Option(label=f"Split only between me and {payer}", value="only_payer"),
+                Option(label=chat_copy(language, "payer_self"), value="i_paid"),
+                Option(
+                    label=chat_copy(language, "payer_only").format(name=payer), value="only_payer"
+                ),
             ],
             **common,
         )
@@ -263,17 +305,17 @@ def _sharing_question(
     total = _formatted_amount(draft, base_currency, locale)
     if issue.reason == "mismatch" and added is not None and currency in SUPPORTED_CURRENCIES:
         shown = format_money(to_minor(added, currency), currency, locale)
-        message = f"Those add up to {shown}, but the total is {total}. What did each of you have?"
+        message = chat_copy(language, "split_mismatch").format(shown=shown, total=total)
     else:
-        message = "What did each of you have?"
+        message = chat_copy(language, "split_question")
     first_friend = draft.people[0].display_name()
     return ClarificationInteraction(
         message=prefix + message,
         field="split",
         input_kind="single_select",
-        options=[Option(label="Split it equally", value="equal")],
+        options=[Option(label=chat_copy(language, "split_equal"), value="equal")],
         allow_custom_input=True,
-        placeholder=f"e.g. I had 400, {first_friend} 600",
+        placeholder=chat_copy(language, "split_example").format(name=first_friend),
         **common,
     )
 
@@ -286,18 +328,21 @@ def _account_question(
     amount_text: str | None,
     accounts: list[AccountView],
     common: dict[str, object],
+    language: AssistantLanguage,
 ) -> ClarificationInteraction:
     """Which account a transfer left, or went to. Offers the user's active accounts and
     takes a typed new name."""
     source = issue.field == "account"
     named = draft.account if source else draft.to_account
     if issue.reason == "same":
-        prefix += "The money can't go to the account it came from. "
+        prefix += chat_copy(language, "same_account") + " "
     elif issue.reason == "unknown" and named:
-        prefix += f"I couldn't tell which of your accounts “{named}” is. "
-    moved = f"the {amount_text}" if amount_text else "the money"
-    question = (
-        f"Which account did {moved} come from?" if source else f"Which account did {moved} go to?"
+        prefix += chat_copy(language, "unknown_account").format(name=named) + " "
+    moved = amount_text or chat_copy(language, "the_money")
+    if amount_text and language == "english":
+        moved = f"the {amount_text}"
+    question = chat_copy(language, "source_account" if source else "target_account").format(
+        amount=moved
     )
     # The other end is never offered: a transfer needs two different accounts.
     other = None if source else draft.account_id
@@ -321,7 +366,7 @@ def _account_question(
         input_kind="single_select",
         options=options,
         allow_custom_input=True,
-        placeholder="Or type a new account name",
+        placeholder=chat_copy(language, "account_example"),
         **common,
     )
 

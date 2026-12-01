@@ -140,12 +140,22 @@ def _as_transfer(
 _SHARING_FIELDS = ("participants", "payer", "split", "shares")
 
 
-def _fill(tx: ExtractedTransaction, hint: ExtractedTransaction) -> ExtractedTransaction:
+def _fill(
+    tx: ExtractedTransaction, hint: ExtractedTransaction, account_names: Sequence[str]
+) -> ExtractedTransaction:
     updates = {
         f: getattr(hint, f) for f in _FILLABLE if getattr(tx, f) is None and getattr(hint, f)
     }
     if hint.type == "transfer":
         updates["type"] = "transfer"  # the parser's transfer phrasings are exact: they win
+        known_names = {name.casefold() for name in account_names}
+        if (
+            hint.account
+            and hint.to_account
+            and hint.account.casefold() in known_names
+            and hint.to_account.casefold() in known_names
+        ):
+            updates["account"], updates["to_account"] = hint.account, hint.to_account
     if hint.participants and not tx.participants:
         # The model read an ordinary expense where the user named friends and a split. The
         # four sharing fields describe one thing, so they are taken together or not at all.
@@ -265,6 +275,14 @@ def reconcile(
     if understanding.intent == "record_transactions" and understanding.transactions:
         transactions = _drop_duplicates(_merge_fragments(list(understanding.transactions)), text)
         hints = extract_transactions(text, today, locale, account_names, friend_names)
+        if (
+            len(transactions) > 1
+            and len(hints) == 1
+            and hints[0].participants
+            and len(find_amounts(text)) == 1
+        ):
+            # A single written total with an explicit split is one expense.
+            transactions = hints
         unused = list(hints)
         filled = []
         for original in transactions:
@@ -276,7 +294,7 @@ def reconcile(
             tx = _normalise(original, today=today, locale=locale)
             if match is not None:
                 unused.remove(match)
-                tx = _fill(tx, match)
+                tx = _fill(tx, match, account_names)
             elif tx.type == "transfer":
                 tx = _as_transfer(tx, None)
             filled.append(_participant_not_merchant(_account_not_merchant(tx, text, account_names)))

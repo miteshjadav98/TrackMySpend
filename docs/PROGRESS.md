@@ -338,3 +338,22 @@ transfers. The opening-balance editor can reconcile lender statement balances.
 The backend suite passed 820 tests with two opt-in live Gemini tests skipped. All 33 Chrome
 browser tests passed. Contracts, Python/web static checks, the webpack production build and
 Alembic drift checks passed. The migration head is `0022`.
+
+Ticket 04 merged into local `phase-6/integration` at `a5cbf4b`.
+
+### Ticket 05 chat localization verified — 30 November 2026
+
+Users can select English, Hinglish or Gujarati independently of number formatting. Migration
+`0023` defaults existing profiles to English. The existing graph uses the preference for status,
+common transaction clarifications and replies. The shared parser recognizes bounded Gujarati,
+Devanagari and Latin amount forms, and the offline path requests clarification for detected
+unsupported fractional expressions and ambiguous dates.
+
+The backend suite passed 832 tests with two opt-in Gemini tests skipped. Chrome passed all
+34 browser tests. Web static checks, the webpack production build and migration drift checks
+passed. Five 30-case live multilingual runs passed all 150 combined cases, including all
+95 exact-money cases. The raw provider scored 114/150, with rules fallback on 18 calls.
+The English live regression passed 59/60, including all eight report cases. The final
+translation pass covers account and split questions, shared-expense receipts, friend balances
+and settlements. All 77 focused chat integration tests passed after that pass. Full bill
+and loan chat intent coverage is tracked in Ticket 07.

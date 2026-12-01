@@ -2336,6 +2336,8 @@ export interface components {
             timezone?: string | null;
             /** Locale */
             locale?: string | null;
+            /** Assistantlanguage */
+            assistantLanguage?: ("english" | "hinglish" | "gujarati") | null;
         };
         /** ProfileView */
         ProfileView: {
@@ -2345,6 +2347,12 @@ export interface components {
             timezone: string;
             /** Locale */
             locale: string;
+            /**
+             * Assistantlanguage
+             * @default english
+             * @enum {string}
+             */
+            assistantLanguage: "english" | "hinglish" | "gujarati";
         };
         /** RegisterRequest */
         RegisterRequest: {

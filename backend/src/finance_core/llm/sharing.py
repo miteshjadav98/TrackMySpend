@@ -18,7 +18,9 @@ from finance_core.money import AmountMention, find_amounts
 _I = re.IGNORECASE
 
 _SPLIT_WORD = re.compile(
-    r"\b(split|splitting|go(?:ing)? dutch|50[/-]50|fifty[- ]fifty|half and half)\b", _I
+    r"\b(split|splitting|go(?:ing)? dutch|50[/-]50|fifty[- ]fifty|half and half)\b"
+    r"|(?<!\w)(?:વહેંચો|बाँटो)(?=$|[\s,.!?।])",
+    _I,
 )
 _NAME = r"[A-Za-z][\w'-]*"
 _NAME_LIST = rf"{_NAME}(?:\s*(?:,|&|\band\b)\s*{_NAME})*"
@@ -177,6 +179,16 @@ def read_sharing(text: str, friend_names: Sequence[str] = ()) -> Sharing | None:
             _add_all(participants, names)
     if with_friends := _WITH_FRIENDS.search(text):
         _add_all(participants, _names_in(with_friends.group("names")))
+    if splitting:
+        for name in friend_names:
+            together = re.search(
+                rf"(?<!\w){re.escape(name)}\s+(?:aur\s+mere\s+beech|અને\s+મારી\s+વચ્ચે)"
+                r"(?=$|[\s,.!?।])",
+                text,
+                _I,
+            )
+            if together:
+                _add_all(participants, [name])
 
     shares: list[tuple[str, Decimal]] = []
     share_mentions: list[AmountMention] = []
