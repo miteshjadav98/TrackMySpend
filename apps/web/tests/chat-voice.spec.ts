@@ -78,6 +78,85 @@ function reply() {
   return { transcript: TRANSCRIPT, language: "en-IN", durationMs: 1400, requestId: "voice-test" };
 }
 
+test("the inline mic shows live frequency bars from its recording stream", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 780 });
+  await page.addInitScript(() => {
+    const AudioContext = window.AudioContext;
+    const state = Object.assign(window, {
+      microphoneRequests: 0,
+      signal: { gain: null as GainNode | null, track: null as MediaStreamTrack | null },
+      closedMeters: 0,
+    });
+    class MeterContext extends AudioContext {
+      override async close() {
+        state.closedMeters++;
+        await super.close();
+      }
+    }
+    Object.defineProperty(window, "AudioContext", { value: MeterContext });
+    navigator.mediaDevices.getUserMedia = async () => {
+      state.microphoneRequests++;
+      const context = new AudioContext();
+      await context.resume();
+      const oscillator = context.createOscillator();
+      oscillator.frequency.value = 440;
+      const gain = context.createGain();
+      gain.gain.value = 0;
+      const output = context.createMediaStreamDestination();
+      oscillator.connect(gain).connect(output);
+      oscillator.start();
+      const [track] = output.stream.getAudioTracks();
+      const stop = track.stop.bind(track);
+      track.stop = () => {
+        stop();
+        void context.close();
+      };
+      state.signal.gain = gain;
+      state.signal.track = track;
+      return output.stream;
+    };
+  });
+  let uploads = 0;
+  await page.route("**/api/v1/voice/transcriptions", route => {
+    uploads++;
+    return route.fulfill({ json: reply() });
+  });
+  await chat(page);
+
+  const mic = page.getByRole("button", { name: "Record", exact: true });
+  await expect(mic.locator("+ button")).toHaveAccessibleName("Send");
+  const spectrum = page.getByTestId("voice-spectrum");
+  await expect(spectrum).toHaveCount(0);
+  await mic.click();
+  await expect(spectrum).toBeVisible();
+  expect(await spectrum.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
+  const scales = () => spectrum.locator("span").evaluateAll(
+    bars => bars.map(bar => new DOMMatrix(getComputedStyle(bar).transform).d),
+  );
+  await expect.poll(async () => Math.max(...await scales())).toBeLessThan(0.1);
+  await page.evaluate(() => {
+    const state = window as unknown as { signal: { gain: GainNode } };
+    state.signal.gain.gain.value = 0.5;
+  });
+  await expect.poll(async () => Math.max(...await scales())).toBeGreaterThan(0.7);
+  const sound = await scales();
+  expect(Math.min(...sound)).toBeLessThan(0.2);
+  expect(uploads).toBe(0);
+
+  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(spectrum).toHaveCount(0);
+  const resources = await page.evaluate(() => {
+    const state = window as unknown as {
+      microphoneRequests: number;
+      closedMeters: number;
+      signal: { track: MediaStreamTrack };
+    };
+    return [state.microphoneRequests, state.closedMeters, state.signal.track.readyState];
+  });
+  expect(resources).toEqual([1, 1, "ended"]);
+  expect(uploads).toBe(0);
+});
+
 test("keyboard recording opens an editable transcript and only explicit Send reaches chat", async ({ page }) => {
   await fakeMicrophone(page);
   let uploads = 0;
