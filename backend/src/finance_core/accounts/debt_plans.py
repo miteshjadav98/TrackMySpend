@@ -106,7 +106,11 @@ class DebtPlanService:
         cycle_total = select(func.coalesce(func.sum(repayments.c.amount_minor), 0))
         if plan is not None:
             previous_due = _shift_due(plan.next_due_date, plan.cadence, plan.due_day, -1)
-            cycle_total = cycle_total.where(repayments.c.occurred_on > previous_due)
+            # Adjacent due cycles share a boundary date that belongs to the earlier cycle.
+            cycle_total = cycle_total.where(
+                repayments.c.occurred_on > previous_due,
+                repayments.c.occurred_on <= plan.next_due_date,
+            )
         recent = (
             select(repayments)
             .order_by(repayments.c.occurred_on.desc(), repayments.c.id.desc())
