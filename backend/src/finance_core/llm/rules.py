@@ -33,6 +33,7 @@ from finance_core.dates import (
     resolve_date_expression,
 )
 from finance_core.llm.base import ReplyRequest, UnderstandRequest, UnderstandResult
+from finance_core.llm.liabilities import read_liability
 from finance_core.llm.reporting import read_report_spec
 from finance_core.llm.schemas import (
     ExtractedShare,
@@ -594,6 +595,19 @@ class RulesLLMClient:
 
     async def understand(self, request: UnderstandRequest) -> UnderstandResult:
         started = time.perf_counter()
+        liability = read_liability(
+            request.text,
+            today=request.today,
+            locale=request.locale,
+            account_names=request.accounts,
+            friend_names=request.friends,
+        )
+        if liability is not None:
+            return UnderstandResult(
+                understanding=liability,
+                source="rules",
+                latency_ms=int((time.perf_counter() - started) * 1000),
+            )
         settlement = extract_settlement(
             request.text, request.today, request.locale, request.accounts, request.friends
         )

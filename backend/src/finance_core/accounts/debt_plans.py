@@ -18,7 +18,8 @@ from finance_core.accounts.debt_schemas import (
     LoanRepayment,
 )
 from finance_core.accounts.models import LIABILITY_KINDS, Account
-from finance_core.audit.service import record_audit
+from finance_core.accounts.service import require_current_account_name
+from finance_core.audit.service import operation_recorded, record_audit
 from finance_core.clock import Clock
 from finance_core.errors import ConflictError, NotFoundError, ValidationFailedError
 from finance_core.money import MoneyError, to_minor
@@ -47,6 +48,19 @@ def _snapshot(plan: DebtPlan) -> dict[str, Any]:
     }
 
 
+def _matches_plan(plan: DebtPlan | None, expected: DebtPlanInput | None, currency: str) -> bool:
+    if plan is None or expected is None:
+        return plan is None and expected is None
+    return (
+        plan.lender == expected.lender
+        and plan.cadence == expected.cadence
+        and plan.next_due_date == expected.next_due_date
+        and plan.note == expected.note
+        and plan.installment_minor
+        == (to_minor(expected.installment, currency) if expected.installment is not None else None)
+    )
+
+
 class DebtPlanService:
     """Read and change a user's loan reminder under the owning account lock."""
 
@@ -56,7 +70,9 @@ class DebtPlanService:
 
     async def _loan(self, ctx: UserContext, account_id: UUID, *, lock: bool = False) -> Account:
         query = select(Account).where(Account.id == account_id, Account.user_id == ctx.user_id)
-        account = await self._session.scalar(query.with_for_update() if lock else query)
+        if lock:
+            query = query.with_for_update().execution_options(populate_existing=True)
+        account = await self._session.scalar(query)
         if account is None:
             raise NotFoundError("Account not found.")
         if account.kind != "loan":
@@ -141,9 +157,33 @@ class DebtPlanService:
         return LoanPlanOverview(plan=view, recent_repayments=recent_repayments)
 
     async def replace(
-        self, ctx: UserContext, account_id: UUID, data: DebtPlanInput, *, request_id: str | None
+        self,
+        ctx: UserContext,
+        account_id: UUID,
+        data: DebtPlanInput,
+        *,
+        request_id: str | None,
+        expected: DebtPlanInput | None = None,
+        expected_account_name: str | None = None,
+        operation_id: UUID | None = None,
     ) -> tuple[LoanPlanOverview, bool]:
         account = await self._loan(ctx, account_id, lock=True)
+        plan = await self._session.get(DebtPlan, account_id, populate_existing=True)
+        if operation_id is not None:
+            if await operation_recorded(
+                self._session,
+                user_id=ctx.user_id,
+                entity_type="debt_plan",
+                entity_id=account_id,
+                operation_id=operation_id,
+            ):
+                return await self._overview(ctx, account, plan), False
+            if not _matches_plan(plan, expected, account.currency):
+                raise ConflictError(
+                    "The debt plan has changed. Review the current plan before saving.",
+                    code="debt_plan_changed",
+                )
+        require_current_account_name(account, expected_account_name)
         try:
             installment = (
                 to_minor(data.installment, account.currency)
@@ -152,7 +192,6 @@ class DebtPlanService:
             )
         except MoneyError as error:
             raise ValidationFailedError(str(error), details={"field": "installment"}) from error
-        plan = await self._session.get(DebtPlan, account_id)
         due_day = data.next_due_date.day
         if (
             plan is not None
@@ -178,7 +217,13 @@ class DebtPlanService:
         changed = before != after
         if changed:
             self._audit(
-                ctx, plan, "created" if before is None else "updated", before, after, request_id
+                ctx,
+                plan,
+                "created" if before is None else "updated",
+                before,
+                after,
+                request_id,
+                operation_id=operation_id,
             )
         view = await self._overview(ctx, account, plan)
         if changed:
@@ -229,7 +274,12 @@ class DebtPlanService:
         before: dict[str, Any] | None,
         after: dict[str, Any] | None,
         request_id: str | None,
+        *,
+        operation_id: UUID | None = None,
     ) -> None:
+        data: dict[str, Any] = {"before": before, "after": after}
+        if operation_id is not None:
+            data["operationId"] = str(operation_id)
         record_audit(
             self._session,
             user_id=ctx.user_id,
@@ -237,6 +287,6 @@ class DebtPlanService:
             action=f"debt_plan.{action}",
             entity_type="debt_plan",
             entity_id=plan.account_id,
-            data={"before": before, "after": after},
+            data=data,
             request_id=request_id,
         )

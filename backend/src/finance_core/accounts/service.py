@@ -39,6 +39,15 @@ def to_view(account: Account) -> AccountView:
     return AccountView.model_validate(account)
 
 
+def require_current_account_name(account: Account, expected_name: str | None) -> None:
+    """Protect a confirmed selection if its account was renamed or archived before save."""
+    if expected_name is not None and (account.is_archived or account.name != expected_name):
+        raise ConflictError(
+            "The account has changed. Review the current account before saving.",
+            code="liability_account_changed",
+        )
+
+
 def _name_taken() -> ConflictError:
     return ConflictError(
         "You already have an active account with this name.", code="account_exists"
@@ -243,7 +252,7 @@ class AccountService:
         return to_view(await self._owned_account(ctx.user_id, account_id, field=field))
 
     async def pick_for_transaction(
-        self, ctx: UserContext, account_id: uuid.UUID, *, field: str
+        self, ctx: UserContext, account_id: uuid.UUID, *, field: str, lock: bool = False
     ) -> AccountView:
         """The account a transaction is being tagged with, if the user may pick it.
 
@@ -252,7 +261,7 @@ class AccountService:
         transactions but are not picked for new ones). `field` is the request field that
         named the account, so an error points at it.
         """
-        account = await self._owned_account(ctx.user_id, account_id, field=field)
+        account = await self._owned_account(ctx.user_id, account_id, field=field, lock=lock)
         if account.is_archived:
             raise ValidationFailedError(
                 f"'{account.name}' is archived. Unarchive it in Settings or pick another account.",
@@ -270,7 +279,9 @@ class AccountService:
     ) -> Account:
         # Ownership is part of the WHERE clause: another user's id is simply "not found".
         query = select(Account).where(Account.id == account_id, Account.user_id == user_id)
-        account = await self._session.scalar(query.with_for_update() if lock else query)
+        if lock:
+            query = query.with_for_update().execution_options(populate_existing=True)
+        account = await self._session.scalar(query)
         if account is None:
             raise NotFoundError("Account not found", details={"field": field} if field else None)
         return account

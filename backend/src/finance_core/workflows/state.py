@@ -57,6 +57,10 @@ class FinanceState(TypedDict, total=False):
     pending: dict[str, Any] | None  # interaction payload the user must answer
     rounds: int  # clarification rounds so far (bounded)
     notice: str | None  # e.g. "That doesn't look like an amount."
+    # Liability lookups and obligations use the same persisted clarification interrupt.
+    liability_read: dict[str, Any] | None
+    liability_draft: dict[str, Any] | None
+    liability_reply: dict[str, Any] | None
     # insights / search
     period: dict[str, Any] | None
     search: dict[str, Any] | None

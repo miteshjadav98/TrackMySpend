@@ -7,6 +7,7 @@ import pytest
 
 from finance_core.categories.defaults import SYSTEM_CATEGORIES
 from finance_core.llm.base import CategoryHint, UnderstandRequest
+from finance_core.llm.liabilities import reconcile_liability
 from finance_core.llm.rules import RulesLLMClient
 from tests.evals.understanding_cases import CASES, check
 
@@ -50,7 +51,14 @@ async def test_gemini_understanding_eval() -> None:
     for case in CASES:
         result = await client.understand(_request(case["text"]))
         understanding = reconcile(
-            result.understanding,
+            reconcile_liability(
+                result.understanding,
+                case["text"],
+                today=TODAY,
+                locale="en-IN",
+                account_names=ACCOUNTS,
+                friend_names=FRIENDS,
+            ),
             case["text"],
             today=TODAY,
             locale="en-IN",

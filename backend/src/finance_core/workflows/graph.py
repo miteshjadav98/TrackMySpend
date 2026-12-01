@@ -49,6 +49,8 @@ def build_graph(deps: AgentDeps) -> StateGraph[FinanceState, TurnContext, GraphI
             "search",
             "settle",
             "balances",
+            "liability_read",
+            "liability_prepare",
             "respond",
         ),
     )
@@ -56,7 +58,16 @@ def build_graph(deps: AgentDeps) -> StateGraph[FinanceState, TurnContext, GraphI
         "prepare_record", nodes.prepare_record, destinations=("clarify", "save", "respond")
     )
     builder.add_node(
-        "clarify", nodes.clarify, destinations=("prepare_record", "understand", "respond")
+        "clarify",
+        nodes.clarify,
+        destinations=(
+            "prepare_record",
+            "understand",
+            "respond",
+            "liability_read",
+            "liability_prepare",
+            "liability_save",
+        ),
     )
     builder.add_node("save", nodes.save, retry_policy=_DB_RETRY)
     builder.add_node("summarize", nodes.summarize, retry_policy=_DB_RETRY)
@@ -64,6 +75,19 @@ def build_graph(deps: AgentDeps) -> StateGraph[FinanceState, TurnContext, GraphI
     builder.add_node("search", nodes.search, retry_policy=_DB_RETRY)
     builder.add_node("settle", nodes.settle)  # not retried: see FinanceNodes.settle
     builder.add_node("balances", nodes.balances, retry_policy=_DB_RETRY)
+    builder.add_node(
+        "liability_read",
+        nodes.liabilities.read,
+        retry_policy=_DB_RETRY,
+        destinations=("clarify", "respond"),
+    )
+    builder.add_node(
+        "liability_prepare",
+        nodes.liabilities.prepare,
+        retry_policy=_DB_RETRY,
+        destinations=("clarify", "respond"),
+    )
+    builder.add_node("liability_save", nodes.liabilities.save, retry_policy=_DB_RETRY)
     builder.add_node("respond", nodes.respond)
 
     builder.add_edge(START, "understand")
@@ -73,5 +97,6 @@ def build_graph(deps: AgentDeps) -> StateGraph[FinanceState, TurnContext, GraphI
     builder.add_edge("search", "respond")
     builder.add_edge("settle", "respond")
     builder.add_edge("balances", "respond")
+    builder.add_edge("liability_save", "respond")
     builder.add_edge("respond", END)
     return builder

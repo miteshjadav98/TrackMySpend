@@ -85,6 +85,7 @@ export type ConfirmationInteraction = S["ConfirmationInteraction"];
 export type TransactionsSavedInteraction = S["TransactionsSavedInteraction"];
 export type SummaryInteraction = S["SummaryInteraction"];
 export type ReportInteraction = S["ReportInteraction"];
+export type LiabilityInteraction = S["LiabilityInteraction"];
 export type TransactionListInteraction = S["TransactionListInteraction"];
 export type SuggestionsInteraction = S["SuggestionsInteraction"];
 export type SuggestedPrompt = S["SuggestedPrompt"];

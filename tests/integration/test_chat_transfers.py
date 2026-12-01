@@ -185,7 +185,13 @@ async def test_paying_the_credit_card_bill_moves_money_to_the_credit_card(
     await _open(client, "HDFC")
     card = await _open(client, "ICICI Amazon Pay", "credit_card")
 
-    [tx] = _saved(await say(client, chat, "paid 15000 credit card bill from HDFC"))
+    pending = (await say(client, chat, "paid 15000 credit card bill from HDFC"))[
+        "pendingInteraction"
+    ]
+    assert pending["reason"] == "liability_transfer"
+    [tx] = _saved(
+        await say(client, chat, answer={"interactionId": pending["id"], "action": "submit"})
+    )
 
     assert (tx["account"]["name"], tx["toAccount"]["id"]) == ("HDFC", card["id"])
 

@@ -18,7 +18,8 @@ from finance_core.accounts.bill_schemas import (
     CreditCardBillView,
 )
 from finance_core.accounts.models import Account, CreditCardBill
-from finance_core.audit.service import record_audit
+from finance_core.accounts.service import require_current_account_name
+from finance_core.audit.service import operation_recorded, record_audit
 from finance_core.clock import Clock
 from finance_core.errors import ConflictError, NotFoundError, ValidationFailedError
 from finance_core.ids import uuid7
@@ -132,12 +133,14 @@ class CreditCardBillService:
         *,
         idempotency_key: str | None,
         request_id: str | None,
+        expected_account_name: str | None = None,
     ) -> tuple[CreditCardBillView, bool]:
         # The account lock also serializes competing bill periods and account-kind changes.
         account = await self._session.scalar(
             select(Account)
             .where(Account.id == data.account_id, Account.user_id == ctx.user_id)
             .with_for_update()
+            .execution_options(populate_existing=True)
         )
         if account is None:
             raise NotFoundError("Account not found.")
@@ -148,6 +151,7 @@ class CreditCardBillService:
             if replay is not None:
                 return await self._current_view(ctx, replay.id), False
 
+        require_current_account_name(account, expected_account_name)
         if account.kind != "credit_card":
             raise ValidationFailedError(
                 "Choose a credit-card account.", details={"field": "accountId"}
@@ -193,13 +197,30 @@ class CreditCardBillService:
         data: CreditCardBillUpdate,
         *,
         request_id: str | None,
+        expected: CreditCardBillUpdate | None = None,
+        expected_account_name: str | None = None,
+        operation_id: UUID | None = None,
     ) -> tuple[CreditCardBillView, bool]:
         """Replace the bill's statement details and keep it on the original card."""
         bill, account = await self._locked_bill(ctx, bill_id)
         if bill.deleted_at is not None:
             raise NotFoundError("Credit-card bill not found.")
+        if operation_id is not None and await operation_recorded(
+            self._session,
+            user_id=ctx.user_id,
+            entity_type="credit_card_bill",
+            entity_id=bill.id,
+            operation_id=operation_id,
+        ):
+            return await self._current_view(ctx, bill.id), False
+        require_current_account_name(account, expected_account_name)
         fields = _bill_fields(account, data)
         before = {name: getattr(bill, name) for name in fields}
+        if expected is not None and before != _bill_fields(account, expected):
+            raise ConflictError(
+                "The bill has changed. Review the current bill before saving.",
+                code="credit_card_bill_changed",
+            )
         if before == fields:
             return await self._current_view(ctx, bill.id), False
         await self._check_overlap(account, data, exclude_id=bill.id)
@@ -209,6 +230,12 @@ class CreditCardBillService:
             bill.create_request_hash = _request_hash(before)
         for name, value in fields.items():
             setattr(bill, name, value)
+        audit_data: dict[str, Any] = {
+            "before": _serialize_fields(before),
+            "after": _serialize_fields(fields),
+        }
+        if operation_id is not None:
+            audit_data["operationId"] = str(operation_id)
         record_audit(
             self._session,
             user_id=ctx.user_id,
@@ -216,7 +243,7 @@ class CreditCardBillService:
             action="credit_card_bill.updated",
             entity_type="credit_card_bill",
             entity_id=bill.id,
-            data={"before": _serialize_fields(before), "after": _serialize_fields(fields)},
+            data=audit_data,
             request_id=request_id,
         )
         await self._session.flush()
@@ -285,11 +312,12 @@ class CreditCardBillService:
                 Account.user_id == ctx.user_id,
             )
             .with_for_update(of=Account)
+            .execution_options(populate_existing=True)
         )
         if account is None:
             raise NotFoundError("Credit-card bill not found.")
         # Read mutable bill fields after acquiring the shared account lock.
-        bill = await self._session.get(CreditCardBill, bill_id)
+        bill = await self._session.get(CreditCardBill, bill_id, populate_existing=True)
         assert bill is not None
         return bill, account
 

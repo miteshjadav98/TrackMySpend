@@ -37,11 +37,12 @@ Re-check provider language support and limits when implementation begins. The pl
 were current on 25 November 2026; these are external contracts, not timeless assumptions.
 
 The API uses Chirp 3 with explicit `en-IN`, `hi-IN` or `gu-IN` in `eu` or `us`.
-The voice recorder is disabled by default. The
-[release evaluation](../../../tests/evals/voice.md) scores exact finance fields and
-reports latency and failures using pseudonymous fixture IDs. The development project
-has Speech-to-Text disabled, and the consented clean and moderate-noise fixtures are
-pending. Live accuracy remains unverified.
+The voice recorder is disabled by default. On the integration branch, the mic button
+sits beside Send and the composer shows live frequency bars from the recording stream.
+The [release evaluation](../../../tests/evals/voice.md) scores exact finance fields and
+reports latency and failures using pseudonymous fixture IDs. Speech-to-Text is enabled
+in the development project. A synthetic English clip verified the live transcription
+path. The consented clean and moderate-noise fixtures and full accuracy gate are pending.
 
 Local verification passed 855 API tests, 42 browser tests, contract and migration
 checks, and both container builds. The API image passed startup and upload smoke
