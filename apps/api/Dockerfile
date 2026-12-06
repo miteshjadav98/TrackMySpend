@@ -24,6 +24,7 @@ WORKDIR /app
 COPY pyproject.toml uv.lock ./
 COPY backend/pyproject.toml backend/pyproject.toml
 COPY apps/api/pyproject.toml apps/api/pyproject.toml
+COPY apps/mcp-server/pyproject.toml apps/mcp-server/pyproject.toml
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --frozen --no-dev --package finance-api --no-install-workspace
 
