@@ -1,0 +1,16 @@
+[project]
+name = "finance-mcp"
+version = "0.1.0"
+description = "MCP adapter for MoneyMoney's financial services."
+requires-python = ">=3.12"
+dependencies = [
+  "finance-core",
+  "mcp>=2.3,<3",
+]
+
+[tool.uv.sources]
+finance-core = { workspace = true }
+
+[build-system]
+requires = ["uv_build>=0.9,<0.13"]
+build-backend = "uv_build"

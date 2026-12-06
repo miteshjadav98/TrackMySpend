@@ -143,7 +143,7 @@ Exact transaction drill-down also accepts `uncategorized=true`, `merchantKey`, o
 | 4 | CSV and Excel bank and card statements, with preview, duplicate detection, categorisation, transfers and undo | Done |
 | 5 | Charts and deterministic insights; exact totals stay separate by currency | Built on `phase-5/integration` |
 | 6 | Account balances, credit card bills, loan plans, English/Hinglish/Gujarati chat and opt-in push-to-talk | Implemented locally. Owner acceptance, hosted CI, and full voice accuracy evaluation pending |
-| 7 | MCP server over the same domain services (OAuth 2.1, confirmation before writes) | Planned |
+| 7 | MCP server over the same domain services (OAuth 2.1, confirmation before writes) | Read-only spending summary verified locally with synthetic accounts and tokens |
 
 Phase 2 in detail:
 
