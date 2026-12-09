@@ -12,22 +12,22 @@
   },
   "dependencies": {
     "@moneymoney/contracts": "*",
-    "@tanstack/react-query": "^5.104.5",
-    "lucide-react": "*",
-    "next": "16.4.6",
+    "@tanstack/react-query": "^5.108.5",
+    "lucide-react": "^1.88.0",
+    "next": "16.5.0",
     "openapi-fetch": "^0.17.0",
-    "react": "19.3.0",
-    "react-dom": "19.3.0"
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
   },
   "devDependencies": {
-    "@playwright/test": "^1.65.1",
+    "@playwright/test": "^1.65.2",
     "@tailwindcss/postcss": "^4",
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^9",
-    "eslint-config-next": "16.4.6",
-    "tailwindcss": "^4",
+    "eslint-config-next": "16.5.0",
+    "tailwindcss": "^4.3.5",
     "typescript": "^5"
   }
 }
