@@ -800,8 +800,8 @@ answers and concurrent turns. The Postgres outage is tested at the error-mapping
 
 ## Deployment on Google Cloud
 
-The target layout. Infrastructure-as-code is not written yet; this section is the
-specification for it.
+The application runs locally and calls Vertex AI and Google Cloud Speech-to-Text when enabled.
+The table below records the earlier cloud hosting design for reference.
 
 | Piece | Service | Notes |
 | --- | --- | --- |

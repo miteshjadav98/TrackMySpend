@@ -143,7 +143,7 @@ Exact transaction drill-down also accepts `uncategorized=true`, `merchantKey`, o
 | 4 | CSV and Excel bank and card statements, with preview, duplicate detection, categorisation, transfers and undo | Done |
 | 5 | Charts and deterministic insights; exact totals stay separate by currency | Built on `phase-5/integration` |
 | 6 | Account balances, credit card bills, loan plans, English/Hinglish/Gujarati chat and opt-in push-to-talk | Implemented locally. Owner acceptance, hosted CI, and full voice accuracy evaluation pending |
-| 7 | MCP server over the same domain services (OAuth 2.1, confirmation before writes) | Planned |
+| 7 | Local read-only MCP spending summary with OAuth 2.1 | Done |
 
 Phase 2 in detail:
 
@@ -207,6 +207,12 @@ Then in `.env`, set `LLM_PROVIDER=gemini` and `GCP_PROJECT=<your project>` (Vert
 enabled). For the containers, also set `GCLOUD_CONFIG_DIR` (see `.env.example`), which
 mounts your credentials read-only. If Gemini is slow or down, the turn falls back to the
 rules engine instead of failing, and the message metadata records `degraded: true`.
+
+### Using MCP locally
+
+The optional `finance-mcp` command exposes `spending_summary` to a local MCP client over
+OAuth. See the [Phase 7 OAuth pilot](.scratch/phase-7/issues/02-oauth-pilot.md) for issuer and
+account-link settings and the local Keycloak verification command.
 
 ### Windows notes
 
@@ -466,10 +472,7 @@ See the latest local results and pending release checks in the
   [the voice fixture and scoring instructions](tests/evals/voice.md). Automated API and
   browser tests use local encodings and fake provider responses.
 
-## Deployment
+## Runtime
 
-The target is Google Cloud: Cloud Run (web, API, migration job), Cloud SQL for
-PostgreSQL, Memorystore for Redis, Vertex AI, and Secret Manager. Assumptions, required
-settings and the scaling plan are in
-[docs/architecture.md § Deployment](docs/architecture.md#deployment-on-google-cloud).
-Infrastructure-as-code is not written yet (`infrastructure/gcp/` is empty).
+Run the web app, API, PostgreSQL, Redis, and optional MCP server locally using the steps above.
+Google Cloud provides Vertex AI for Gemini and Speech-to-Text for optional push-to-talk.
