@@ -4307,6 +4307,31 @@
         "title": "AccountCreate",
         "description": "A new account. Without a currency it takes the user's base currency."
       },
+      "AccountObligations": {
+        "properties": {
+          "cardBills": {
+            "items": {
+              "$ref": "#/components/schemas/CreditCardBillView"
+            },
+            "type": "array",
+            "title": "Cardbills"
+          },
+          "loanPlans": {
+            "items": {
+              "$ref": "#/components/schemas/DebtPlanView"
+            },
+            "type": "array",
+            "title": "Loanplans"
+          }
+        },
+        "type": "object",
+        "required": [
+          "cardBills",
+          "loanPlans"
+        ],
+        "title": "AccountObligations",
+        "description": "Unpaid card bills and loan installments for the active accounts."
+      },
       "AccountOverview": {
         "properties": {
           "accounts": {
@@ -4322,14 +4347,19 @@
             },
             "type": "array",
             "title": "Positions"
+          },
+          "obligations": {
+            "$ref": "#/components/schemas/AccountObligations"
           }
         },
         "type": "object",
         "required": [
           "accounts",
-          "positions"
+          "positions",
+          "obligations"
         ],
-        "title": "AccountOverview"
+        "title": "AccountOverview",
+        "description": "Account position and upcoming or overdue obligations."
       },
       "AccountRef": {
         "properties": {

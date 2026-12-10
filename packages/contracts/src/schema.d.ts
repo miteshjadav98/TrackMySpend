@@ -1066,12 +1066,26 @@ export interface components {
             currency?: string | null;
             balanceAnchor?: components["schemas"]["BalanceAnchor"] | null;
         };
-        /** AccountOverview */
+        /**
+         * AccountObligations
+         * @description Unpaid card bills and loan installments for the active accounts.
+         */
+        AccountObligations: {
+            /** Cardbills */
+            cardBills: components["schemas"]["CreditCardBillView"][];
+            /** Loanplans */
+            loanPlans: components["schemas"]["DebtPlanView"][];
+        };
+        /**
+         * AccountOverview
+         * @description Account position and upcoming or overdue obligations.
+         */
         AccountOverview: {
             /** Accounts */
             accounts: components["schemas"]["AccountBalanceView"][];
             /** Positions */
             positions: components["schemas"]["CurrencyPosition"][];
+            obligations: components["schemas"]["AccountObligations"];
         };
         /**
          * AccountRef

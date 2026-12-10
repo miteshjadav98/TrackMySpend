@@ -8,7 +8,7 @@ import { Dialog } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/field";
 import { useToast } from "@/components/ui/toast";
 import { api, newKey, unwrap } from "@/lib/api";
-import { creditCardBillsKey } from "@/lib/queries";
+import { accountOverviewKey, creditCardBillsKey } from "@/lib/queries";
 
 export function CreditCardBillEditor({
   account,
@@ -32,7 +32,10 @@ export function CreditCardBillEditor({
     setError("");
     try {
       await action();
-      await client.invalidateQueries({ queryKey: creditCardBillsKey });
+      await Promise.all([
+        client.invalidateQueries({ queryKey: creditCardBillsKey }),
+        client.invalidateQueries({ queryKey: accountOverviewKey }),
+      ]);
       toast(successMessage, undo ? { action: { label: "Undo", onClick: undo } } : undefined);
       close();
     } catch (caught) {
@@ -78,7 +81,10 @@ export function CreditCardBillEditor({
     })), "Bill deleted", async () => {
       try {
         await unwrap(api.POST("/api/v1/credit-card-bills/{bill_id}/restore", { params }));
-        await client.invalidateQueries({ queryKey: creditCardBillsKey });
+        await Promise.all([
+          client.invalidateQueries({ queryKey: creditCardBillsKey }),
+          client.invalidateQueries({ queryKey: accountOverviewKey }),
+        ]);
         toast("Bill restored");
       } catch (caught) {
         toast((caught as Error).message, { tone: "error" });

@@ -84,6 +84,27 @@ class DebtPlanService:
         plan = await self._session.get(DebtPlan, account_id)
         return await self._overview(ctx, account, plan)
 
+    async def unpaid_plans(self, ctx: UserContext, account_ids: set[UUID]) -> list[DebtPlanView]:
+        if not account_ids:
+            return []
+        rows = await self._session.execute(
+            select(Account, DebtPlan)
+            .join(DebtPlan, DebtPlan.account_id == Account.id)
+            .where(
+                Account.user_id == ctx.user_id,
+                Account.id.in_(account_ids),
+                Account.kind == "loan",
+                Account.is_archived.is_(False),
+            )
+            .order_by(DebtPlan.next_due_date, Account.id)
+        )
+        plans = []
+        for account, plan in rows:
+            overview = await self._overview(ctx, account, plan)
+            if overview.plan is not None and overview.plan.due_state != "paid":
+                plans.append(overview.plan)
+        return plans
+
     async def _overview(
         self, ctx: UserContext, account: Account, plan: DebtPlan | None
     ) -> LoanPlanOverview:

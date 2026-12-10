@@ -20,7 +20,7 @@ export function AnchorEditor({ account, close }: { account: AccountView; close: 
   const [amount, setAmount] = useState(anchor ? (Math.abs(anchor.amountMinor) / 10 ** digits).toFixed(digits) : "");
   const [asOf, setAsOf] = useState(anchor?.asOf ?? today);
   const [negative, setNegative] = useState((anchor?.amountMinor ?? 0) < 0);
-  const [review, setReview] = useState<number | null>(null);
+  const [review, setReview] = useState<number | "clear" | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const client = useQueryClient();
@@ -51,10 +51,10 @@ export function AnchorEditor({ account, close }: { account: AccountView; close: 
     try {
       await unwrap(api.PATCH("/api/v1/accounts/{account_id}", {
         params: { path: { account_id: account.id } },
-        body: { expectedUpdatedAt: version, balanceAnchor: { asOf, amountMinor: review } },
+        body: { expectedUpdatedAt: version, balanceAnchor: review === "clear" ? null : { asOf, amountMinor: review } },
       }));
       await invalidateAccounts(client);
-      toast("Opening balance saved");
+      toast(review === "clear" ? "Opening balance cleared" : "Opening balance saved");
       close();
     } catch (caught) {
       if (caught instanceof ApiError && caught.status === 409) {
@@ -72,7 +72,11 @@ export function AnchorEditor({ account, close }: { account: AccountView; close: 
       <label>Amount ({account.currency})<Input required inputMode="decimal" maxLength={24} value={amount} onChange={e => setAmount(e.target.value)} /></label>
       <label>At start of day<Input required type="date" max={today} value={asOf} onChange={e => setAsOf(e.target.value)} /></label>
       <Button variant="primary" type="submit">Review opening balance</Button>
-    </form> : <div className="grid gap-4">
+      {anchor && <Button onClick={() => { setReview("clear"); setError(""); }}>Clear opening balance</Button>}
+    </form> : review === "clear" ? <div className="grid gap-4">
+      <p>Clearing the opening balance makes the account balance unknown until you set a new one.</p>
+      <div className="flex gap-2"><Button disabled={busy} onClick={() => { setReview(null); setError(""); }}>Back</Button><Button variant="primary" busy={busy} onClick={save}>Confirm and clear</Button></div>
+    </div> : <div className="grid gap-4">
       <p>{review < 0 ? negativeLabel : positiveLabel} at the start of {asOf}: <strong>{formatMinor(Math.abs(review), account.currency, me?.profile.locale)}</strong>.</p>
       <p className="text-sm text-ink-soft">Movements dated {asOf} and later will count toward this balance.</p>
       <div className="flex gap-2"><Button disabled={busy} onClick={() => { setReview(null); setError(""); }}>Edit</Button><Button variant="primary" busy={busy} onClick={save}>Confirm and save</Button></div>

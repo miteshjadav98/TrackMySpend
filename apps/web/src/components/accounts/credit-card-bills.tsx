@@ -21,20 +21,21 @@ const statusLabels: Record<CreditCardBill["status"], string> = {
 export function CreditCardBills({
   accounts,
   manage = false,
+  upcomingBills,
 }: {
   accounts: AccountView[];
   manage?: boolean;
+  upcomingBills?: CreditCardBill[];
 }) {
   const [editor, setEditor] = useState<{ bill?: CreditCardBill; removing?: boolean } | null>(null);
   const query = useQuery({
     queryKey: creditCardBillsKey,
     queryFn: ({ signal }) => unwrap(api.GET("/api/v1/credit-card-bills", { signal })),
+    enabled: manage,
   });
   const accountsById = new Map(accounts.map((account) => [account.id, account]));
   const managedAccount = manage ? accounts[0] : undefined;
-  const bills = (query.data ?? []).filter(
-    (bill) => accountsById.has(bill.accountId) && (manage || bill.status !== "paid"),
-  );
+  const bills = upcomingBills ?? (query.data ?? []).filter(bill => accountsById.has(bill.accountId));
 
   return (
     <section className="rounded-[var(--radius-card)] border border-line bg-surface p-5 shadow-[var(--shadow-card)]" aria-labelledby="credit-card-bills-heading">
@@ -42,12 +43,12 @@ export function CreditCardBills({
         <h2 id="credit-card-bills-heading" className="display text-xl font-semibold">Credit card bills</h2>
         {managedAccount && <Button onClick={() => setEditor({})}>Record bill</Button>}
       </header>
-      {query.isPending && <p role="status" className="mt-3">Loading bills…</p>}
-      {query.isError && <div className="mt-3 flex flex-wrap items-center gap-2">
+      {manage && query.isPending && <p role="status" className="mt-3">Loading bills…</p>}
+      {manage && query.isError && <div className="mt-3 flex flex-wrap items-center gap-2">
         <p role="alert">{query.error.message}</p>
         <Button size="sm" onClick={() => query.refetch()}>Retry loading bills</Button>
       </div>}
-      {query.isSuccess && bills.length === 0 && (
+      {(!manage || query.isSuccess) && bills.length === 0 && (
         <p className="mt-3 text-ink-soft">{manage ? "No recorded bills." : "No upcoming or overdue bills."}</p>
       )}
       <ul className="divide-y divide-line">

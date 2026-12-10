@@ -12,7 +12,7 @@ import { SharedExpenseDialog } from "@/components/transactions/shared-expense-di
 import { Button } from "@/components/ui/button";
 import { api, unwrap } from "@/lib/api";
 import { formatMinor } from "@/lib/format";
-import { useAccounts, useMe } from "@/lib/queries";
+import { accountOverviewKey, useAccounts, useMe } from "@/lib/queries";
 
 const panel = "rounded-[var(--radius-card)] border border-line bg-surface p-5 shadow-[var(--shadow-card)]";
 const link = "font-medium text-sky-deep underline underline-offset-4";
@@ -53,7 +53,7 @@ function ArchivedAccounts() {
 
 function Overview() {
   const [archived, setArchived] = useState(false);
-  const query = useQuery({ queryKey: ["accounts", "overview"], queryFn: ({ signal }) => unwrap<AccountOverview>(api.GET("/api/v1/accounts/overview", { signal })) });
+  const query = useQuery({ queryKey: accountOverviewKey, queryFn: ({ signal }) => unwrap<AccountOverview>(api.GET("/api/v1/accounts/overview", { signal })) });
   if (query.isPending) return <p role="status">Loading accounts…</p>;
   if (query.isError) return <Retry error={query.error} retry={query.refetch} />;
   const cards = query.data.accounts.filter(account => account.kind === "credit_card");
@@ -68,9 +68,33 @@ function Overview() {
       {position.excludedAccounts.length > 0 && <p className="my-3 text-sm text-ink-soft">Excluded from totals ({position.excludedAccounts.length}): {position.excludedAccounts.map(a => a.name).join(", ")}.</p>}
       <AccountList accounts={query.data.accounts.filter(a => a.currency === position.currency)} />
     </section>)}
-    {cards.length > 0 && <CreditCardBills accounts={cards} />}
+    {cards.length > 0 && <CreditCardBills accounts={cards} upcomingBills={query.data.obligations.cardBills} />}
+    {query.data.obligations.loanPlans.length > 0 && <LoanPayments overview={query.data} />}
     <div className="space-y-3"><Button aria-expanded={archived} onClick={() => setArchived(!archived)}>{archived ? "Hide" : "Show"} archived accounts</Button>{archived && <ArchivedAccounts />}</div>
   </>;
+}
+
+function LoanPayments({ overview }: { overview: AccountOverview }) {
+  const accounts = new Map(overview.accounts.map(account => [account.id, account]));
+  return <section aria-labelledby="loan-payments-heading" className={panel}>
+    <h2 id="loan-payments-heading" className="display text-xl font-semibold">Loan payments</h2>
+    <ul className="divide-y divide-line">{overview.obligations.loanPlans.map(plan => {
+      const account = accounts.get(plan.accountId);
+      if (!account) return null;
+      return <li key={plan.accountId} className="flex flex-wrap justify-between gap-3 py-3">
+        <div>
+          <Link href={`/accounts?account=${account.id}`} className={link}>{account.name}</Link>
+          <p className={plan.dueState === "overdue" ? "text-sm text-danger" : "text-sm text-ink-soft"}>
+            {plan.dueState === "overdue" ? "Overdue since" : "Due"} {plan.nextDueDate} · {account.currency}
+          </p>
+        </div>
+        <div>
+          <p className="figure font-medium">{plan.installment?.formatted ?? "Installment amount unavailable"}</p>
+          <p className="text-sm text-ink-soft">{plan.paidThisCycle.formatted} paid this cycle</p>
+        </div>
+      </li>;
+    })}</ul>
+  </section>;
 }
 
 function History({ account }: { account: AccountView }) {

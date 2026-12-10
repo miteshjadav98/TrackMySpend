@@ -5,6 +5,8 @@ from collections.abc import Callable
 import httpx
 
 from tests.conftest import register
+from tests.integration.test_credit_card_bills import BILLS, STATEMENT
+from tests.integration.test_debt_plans import PLAN, PLANS
 from tests.integration.test_friends_side import befriend, my_transactions, sign_up
 from tests.integration.test_settlements import settle
 from tests.integration.test_shared_expenses import add_friend, record, with_friends
@@ -55,6 +57,37 @@ async def test_balance_signs_history_and_isolation(
     assert (await client.get(ledger)).json()["items"][0]["balanceAfter"]["amountMinor"] == 2500
     assert (await client.post(tx + "/restore")).status_code == 200
     assert (await client.get(ledger)).json()["items"][0]["balanceAfter"]["amountMinor"] == -2500
+
+
+async def test_overview_includes_only_own_active_unpaid_obligations(
+    make_client: Callable[[], httpx.AsyncClient],
+) -> None:
+    client, other = make_client(), make_client()
+    await register(client)
+    await register(other)
+    bank = await _account(client, "Bank")
+    card = await _account(client, "Travel card", kind="credit_card")
+    car = await _account(client, "Car loan", kind="loan", currency="USD")
+    archived = await _account(client, "Old loan", kind="loan")
+    private = await _account(other, "Private loan", kind="loan")
+    for browser, account in ((client, car), (client, archived), (other, private)):
+        response = await browser.put(f"{PLANS}/{account['id']}", json=PLAN)
+        assert response.status_code == 200, response.text
+    assert (
+        await client.patch(f"{ACCOUNTS}/{archived['id']}", json={"isArchived": True})
+    ).status_code == 200
+    response = await client.post(BILLS, json={**STATEMENT, "accountId": card["id"]})
+    assert response.status_code == 201, response.text
+
+    obligations = (await client.get(ACCOUNTS + "/overview")).json()["obligations"]
+    [bill] = obligations["cardBills"]
+    [plan] = obligations["loanPlans"]
+    assert (bill["id"], bill["remainingDue"]["currency"]) == (response.json()["id"], "INR")
+    assert (plan["accountId"], plan["installment"]["currency"]) == (car["id"], "USD")
+
+    await _transfer(client, bank, card, STATEMENT["totalDue"])
+    obligations = (await client.get(ACCOUNTS + "/overview")).json()["obligations"]
+    assert not obligations["cardBills"]
 
 
 async def test_anchor_corrections_and_foreign_currency_effect(client: httpx.AsyncClient) -> None:

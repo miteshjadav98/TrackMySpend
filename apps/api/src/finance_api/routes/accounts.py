@@ -9,6 +9,7 @@ from fastapi import APIRouter, Query
 
 from finance_api.deps import ContainerDep, RequestIdDep, SessionDep, UserContextDep
 from finance_core.accounts.balances import AccountBalanceService
+from finance_core.accounts.obligations import list_obligations
 from finance_core.accounts.schemas import (
     AccountBalanceView,
     AccountCreate,
@@ -37,7 +38,11 @@ async def list_accounts(
 async def overview(
     ctx: UserContextDep, session: SessionDep, container: ContainerDep
 ) -> AccountOverview:
-    return await AccountBalanceService(session, container.clock).overview(ctx)
+    position = await AccountBalanceService(session, container.clock).overview(ctx)
+    obligations = await list_obligations(session, container.clock, ctx, position.accounts)
+    return AccountOverview(
+        accounts=position.accounts, positions=position.positions, obligations=obligations
+    )
 
 
 @router.get("/{account_id}/ledger")

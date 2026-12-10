@@ -8,6 +8,8 @@ from typing import Literal
 
 from pydantic import Field
 
+from finance_core.accounts.bill_schemas import CreditCardBillView
+from finance_core.accounts.debt_schemas import DebtPlanView
 from finance_core.money import MAX_AMOUNT_MINOR
 from finance_core.schemas import ApiInput, ApiModel, MoneyAmount
 
@@ -57,9 +59,24 @@ class CurrencyPosition(ApiModel):
     excluded_accounts: list[AccountRef]
 
 
-class AccountOverview(ApiModel):
+class AccountPositionOverview(ApiModel):
+    """Active accounts and their known balances grouped by currency."""
+
     accounts: list[AccountBalanceView]
     positions: list[CurrencyPosition]
+
+
+class AccountObligations(ApiModel):
+    """Unpaid card bills and loan installments for the active accounts."""
+
+    card_bills: list[CreditCardBillView]
+    loan_plans: list[DebtPlanView]
+
+
+class AccountOverview(AccountPositionOverview):
+    """Account position and upcoming or overdue obligations."""
+
+    obligations: AccountObligations
 
 
 class BalanceMovement(ApiModel):

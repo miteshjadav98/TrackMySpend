@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/field";
 import { api, unwrap } from "@/lib/api";
+import { accountOverviewKey } from "@/lib/queries";
 
 type Plan = components["schemas"]["DebtPlanView"];
 type PlanInput = components["schemas"]["DebtPlanInput"];
@@ -47,6 +48,7 @@ export function DebtPlan({ account }: { account: AccountView }) {
     onSuccess: async (data) => {
       if (data) client.setQueryData(queryKey, data);
       else await client.invalidateQueries({ queryKey });
+      await client.invalidateQueries({ queryKey: accountOverviewKey });
       setDialog(null);
     },
   });

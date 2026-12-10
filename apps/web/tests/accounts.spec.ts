@@ -25,9 +25,9 @@ const bill: components["schemas"]["CreditCardBillView"] = {
   status: "overdue",
 };
 
-async function setup(page: Page) {
-  const accounts = [{ ...bank }, { ...card }];
+async function setup(page: Page, obligations: AccountOverview["obligations"] = { cardBills: [], loanPlans: [] }, accounts = [{ ...bank }, { ...card }]) {
   const overview = (): AccountOverview => ({
+    obligations,
     accounts, positions: accounts.map(account => {
       const zero = money(account.currency, 0, account.currency === "USD" ? "$0.00" : "₹0.00");
       return { currency: account.currency, assets: account.balance ?? zero, liabilities: zero, net: account.balance ?? zero,
@@ -128,10 +128,11 @@ test("keeps a stale correction visible and recoverable", async ({ page }) => {
 
 test("recovers from an overview failure and offers account setup when empty", async ({ page }) => {
   await mockApp(page);
+  const empty: AccountOverview = { accounts: [], positions: [], obligations: { cardBills: [], loanPlans: [] } };
   let fail = true;
   await page.route("**/api/v1/accounts/overview", route => route.fulfill(fail
     ? { status: 400, json: { error: { code: "unavailable", message: "Accounts unavailable" } } }
-    : { json: { accounts: [], positions: [] } }));
+    : { json: empty }));
   await page.goto("/accounts");
   await expect(page.getByRole("main").getByRole("alert")).toContainText("Accounts unavailable");
   fail = false;
@@ -154,7 +155,7 @@ test("opens the transaction identified by a movement", async ({ page }) => {
 });
 
 test("shows overdue card bills and exact payment progress on Accounts", async ({ page }) => {
-  await setup(page);
+  await setup(page, { cardBills: [bill], loanPlans: [] });
   await page.route("**/api/v1/credit-card-bills", route => route.fulfill({
     json: [bill, { ...bill, id: "paid-bill", dueDate: "2026-10-25", status: "paid" }],
   }));
@@ -169,6 +170,38 @@ test("shows overdue card bills and exact payment progress on Accounts", async ({
   await bills.getByRole("link", { name: "Travel card" }).click();
   await expect(bills.getByRole("listitem")).toHaveCount(2);
   await expect(bills.getByText("Paid", { exact: true })).toBeVisible();
+});
+
+test("shows upcoming loan payments on Accounts", async ({ page }) => {
+  const loan = { ...bank, kind: "loan", id: "01940000-0000-7000-8000-000000000022", name: "Car loan" } as const;
+  await setup(page, { cardBills: [], loanPlans: [{
+    accountId: loan.id, lender: "Bank", cadence: "monthly", nextDueDate: "2026-12-25",
+    note: null, installment: money("INR", 75000, "₹750.00"), dueState: "upcoming",
+    paidThisCycle: money("INR", 25000, "₹250.00"),
+  }] }, [{ ...bank }, { ...card }, loan]);
+  await page.goto("/accounts");
+  const payments = page.getByRole("region", { name: "Loan payments" });
+  await expect(payments.getByRole("link", { name: "Car loan" })).toHaveAttribute("href", `/accounts?account=${loan.id}`);
+  await expect(payments).toContainText("Due 2026-12-25 · INR");
+  await expect(payments).toContainText("₹750.00");
+  await expect(payments).toContainText("₹250.00 paid this cycle");
+});
+
+test("confirms before clearing the opening balance", async ({ page }) => {
+  const accounts = await setup(page);
+  const writes: unknown[] = [];
+  await page.route(`**/api/v1/accounts/${bank.id}`, async route => {
+    writes.push(route.request().postDataJSON());
+    accounts[0] = { ...bank, balanceAnchor: null, balance: null, balanceState: "missing_anchor" };
+    await route.fulfill({ json: accounts[0] });
+  });
+  await page.goto(`/accounts?account=${bank.id}`);
+  await page.getByRole("button", { name: "Correct opening balance" }).click();
+  await page.getByRole("button", { name: "Clear opening balance" }).click();
+  expect(writes).toEqual([]);
+  await page.getByRole("button", { name: "Confirm and clear" }).click();
+  await expect(page.getByRole("button", { name: "Set opening balance" })).toBeVisible();
+  expect(writes).toEqual([{ expectedUpdatedAt: bank.updatedAt, balanceAnchor: null }]);
 });
 
 test("records, edits, and restores a deleted bill from the card details", async ({ page }) => {

@@ -10,8 +10,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from finance_core.accounts.balances import AccountBalanceService
 from finance_core.accounts.bill_schemas import CreditCardBillView
-from finance_core.accounts.bills import CreditCardBillService
-from finance_core.accounts.debt_plans import DebtPlanService
 from finance_core.accounts.debt_schemas import DebtPlanView
 from finance_core.accounts.models import LIABILITY_KINDS
 from finance_core.accounts.names import (
@@ -19,7 +17,8 @@ from finance_core.accounts.names import (
     resolve_account_name,
     same_account_name,
 )
-from finance_core.accounts.schemas import AccountOverview, AccountRef, AccountView
+from finance_core.accounts.obligations import list_obligations
+from finance_core.accounts.schemas import AccountPositionOverview, AccountRef, AccountView
 from finance_core.accounts.service import AccountService
 from finance_core.clock import Clock
 from finance_core.interactions import (
@@ -164,7 +163,9 @@ def answer_liability_read(
     return LiabilityReadAnswer("invalid", message=_copy(language, "invalid"))
 
 
-def _position_snapshots(overview: AccountOverview, currency: str | None) -> list[LiabilityPosition]:
+def _position_snapshots(
+    overview: AccountPositionOverview, currency: str | None
+) -> list[LiabilityPosition]:
     known_currencies = {
         account.currency for account in overview.accounts if account.balance is not None
     }
@@ -205,21 +206,13 @@ def _obligation(account: AccountView, source: CreditCardBillView | DebtPlanView)
 async def _next_obligations(
     session: AsyncSession, clock: Clock, ctx: UserContext, accounts: list[AccountView]
 ) -> list[LiabilityDue]:
-    cards = {account.id: account for account in accounts if account.kind == "credit_card"}
-    rows: list[LiabilityDue] = []
-    if cards:
-        bills = await CreditCardBillService(session, clock).list_bills(ctx)
-        rows.extend(
-            _obligation(cards[bill.account_id], bill)
-            for bill in bills
-            if bill.account_id in cards and bill.status != "paid"
-        )
-    plans = DebtPlanService(session, clock)
-    for account in accounts:
-        if account.kind == "loan":
-            overview = await plans.overview(ctx, account.id)
-            if overview.plan is not None and overview.plan.due_state != "paid":
-                rows.append(_obligation(account, overview.plan))
+    accounts_by_id = {account.id: account for account in accounts}
+    obligations = await list_obligations(session, clock, ctx, accounts)
+    items: tuple[CreditCardBillView | DebtPlanView, ...] = (
+        *obligations.card_bills,
+        *obligations.loan_plans,
+    )
+    rows = [_obligation(accounts_by_id[item.account_id], item) for item in items]
     return sorted(
         rows, key=lambda item: (item.due_on, item.account.name.casefold(), item.account.id, item.id)
     )

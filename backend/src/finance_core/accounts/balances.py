@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from finance_core.accounts.models import LIABILITY_KINDS
 from finance_core.accounts.schemas import (
     AccountBalanceView,
-    AccountOverview,
+    AccountPositionOverview,
     AccountRef,
     BalanceAnchor,
     BalanceLedger,
@@ -54,6 +54,8 @@ WHERE m.occurred_on >= a.anchor_date AND m.occurred_on <= :today
 
 
 class AccountBalanceService:
+    """Read balances and ledger history for the authenticated user's accounts."""
+
     def __init__(self, session: AsyncSession, clock: Clock) -> None:
         self.session = session
         self.clock = clock
@@ -118,7 +120,7 @@ class AccountBalanceService:
             raise NotFoundError("Account not found")
         return rows[0]
 
-    async def overview(self, ctx: UserContext) -> AccountOverview:
+    async def overview(self, ctx: UserContext) -> AccountPositionOverview:
         accounts = await self.accounts(ctx)
         groups: dict[str, list[AccountBalanceView]] = defaultdict(list)
         for account in accounts:
@@ -143,7 +145,7 @@ class AccountBalanceService:
                     excluded_accounts=excluded,
                 )
             )
-        return AccountOverview(accounts=accounts, positions=positions)
+        return AccountPositionOverview(accounts=accounts, positions=positions)
 
     async def ledger(
         self, ctx: UserContext, account_id: uuid.UUID, limit: int, offset: int
