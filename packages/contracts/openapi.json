@@ -484,7 +484,7 @@
                 "schema": {
                   "type": "array",
                   "items": {
-                    "$ref": "#/components/schemas/AccountView"
+                    "$ref": "#/components/schemas/AccountBalanceView"
                   },
                   "title": "Response List Accounts Api V1 Accounts Get"
                 }
@@ -525,7 +525,94 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AccountView"
+                  "$ref": "#/components/schemas/AccountBalanceView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/accounts/overview": {
+      "get": {
+        "tags": [
+          "accounts"
+        ],
+        "summary": "Overview",
+        "operationId": "overview_api_v1_accounts_overview_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountOverview"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/accounts/{account_id}/ledger": {
+      "get": {
+        "tags": [
+          "accounts"
+        ],
+        "summary": "Ledger",
+        "operationId": "ledger_api_v1_accounts__account_id__ledger_get",
+        "parameters": [
+          {
+            "name": "account_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Account Id"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BalanceLedger"
                 }
               }
             }
@@ -578,7 +665,539 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AccountView"
+                  "$ref": "#/components/schemas/AccountBalanceView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/credit-card-bills": {
+      "get": {
+        "tags": [
+          "credit-card-bills"
+        ],
+        "summary": "List Bills",
+        "operationId": "list_bills_api_v1_credit_card_bills_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CreditCardBillView"
+                  },
+                  "title": "Response List Bills Api V1 Credit Card Bills Get"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "credit-card-bills"
+        ],
+        "summary": "Create Bill",
+        "operationId": "create_bill_api_v1_credit_card_bills_post",
+        "parameters": [
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9._:-]{8,80}$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreditCardBillCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreditCardBillView"
+                }
+              }
+            }
+          },
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreditCardBillView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/credit-card-bills/{bill_id}": {
+      "put": {
+        "tags": [
+          "credit-card-bills"
+        ],
+        "summary": "Update Bill",
+        "operationId": "update_bill_api_v1_credit_card_bills__bill_id__put",
+        "parameters": [
+          {
+            "name": "bill_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Bill Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreditCardBillUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreditCardBillView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "credit-card-bills"
+        ],
+        "summary": "Delete Bill",
+        "operationId": "delete_bill_api_v1_credit_card_bills__bill_id__delete",
+        "parameters": [
+          {
+            "name": "bill_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Bill Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/credit-card-bills/{bill_id}/restore": {
+      "post": {
+        "tags": [
+          "credit-card-bills"
+        ],
+        "summary": "Restore Bill",
+        "operationId": "restore_bill_api_v1_credit_card_bills__bill_id__restore_post",
+        "parameters": [
+          {
+            "name": "bill_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Bill Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreditCardBillView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/credit-card-bills/payments/{transaction_id}/allocations": {
+      "get": {
+        "tags": [
+          "credit-card-bills"
+        ],
+        "summary": "Get Payment Allocations",
+        "operationId": "get_payment_allocations_api_v1_credit_card_bills_payments__transaction_id__allocations_get",
+        "parameters": [
+          {
+            "name": "transaction_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Transaction Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentAllocationView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "credit-card-bills"
+        ],
+        "summary": "Replace Payment Allocations",
+        "operationId": "replace_payment_allocations_api_v1_credit_card_bills_payments__transaction_id__allocations_put",
+        "parameters": [
+          {
+            "name": "transaction_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Transaction Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PaymentAllocationRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentAllocationView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "credit-card-bills"
+        ],
+        "summary": "Reset Payment Allocations",
+        "operationId": "reset_payment_allocations_api_v1_credit_card_bills_payments__transaction_id__allocations_delete",
+        "parameters": [
+          {
+            "name": "transaction_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Transaction Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/debt-plans/{account_id}": {
+      "get": {
+        "tags": [
+          "debt-plans"
+        ],
+        "summary": "Overview",
+        "operationId": "overview_api_v1_debt_plans__account_id__get",
+        "parameters": [
+          {
+            "name": "account_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Account Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoanPlanOverview"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "debt-plans"
+        ],
+        "summary": "Replace",
+        "operationId": "replace_api_v1_debt_plans__account_id__put",
+        "parameters": [
+          {
+            "name": "account_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Account Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DebtPlanInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoanPlanOverview"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "debt-plans"
+        ],
+        "summary": "Delete",
+        "operationId": "delete_api_v1_debt_plans__account_id__delete",
+        "parameters": [
+          {
+            "name": "account_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Account Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/debt-plans/{account_id}/due": {
+      "post": {
+        "tags": [
+          "debt-plans"
+        ],
+        "summary": "Move Due",
+        "operationId": "move_due_api_v1_debt_plans__account_id__due_post",
+        "parameters": [
+          {
+            "name": "account_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Account Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DebtDueAction"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoanPlanOverview"
                 }
               }
             }
@@ -3472,10 +4091,169 @@
           }
         }
       }
+    },
+    "/api/v1/voice/config": {
+      "get": {
+        "tags": [
+          "voice"
+        ],
+        "summary": "Voice Config",
+        "operationId": "voice_config_api_v1_voice_config_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VoiceConfig"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/voice/transcriptions": {
+      "post": {
+        "tags": [
+          "voice"
+        ],
+        "summary": "Transcribe",
+        "operationId": "transcribe_api_v1_voice_transcriptions_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "properties": {
+                  "audio": {
+                    "type": "string",
+                    "format": "binary"
+                  },
+                  "language": {
+                    "type": "string",
+                    "enum": [
+                      "english",
+                      "hinglish",
+                      "gujarati"
+                    ]
+                  }
+                },
+                "type": "object",
+                "required": [
+                  "audio",
+                  "language"
+                ]
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VoiceTranscription"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
     "schemas": {
+      "AccountBalanceView": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "bank",
+              "credit_card",
+              "wallet",
+              "cash",
+              "other",
+              "loan"
+            ],
+            "title": "Kind"
+          },
+          "currency": {
+            "type": "string",
+            "title": "Currency"
+          },
+          "isArchived": {
+            "type": "boolean",
+            "title": "Isarchived"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Createdat"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updatedat"
+          },
+          "balanceAnchor": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BalanceAnchor"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "balance": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MoneyAmount"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "balanceState": {
+            "type": "string",
+            "enum": [
+              "held",
+              "owed",
+              "overdraft",
+              "credit",
+              "missing_anchor",
+              "currency_mismatch"
+            ],
+            "title": "Balancestate"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "kind",
+          "currency",
+          "isArchived",
+          "createdAt",
+          "updatedAt",
+          "balanceAnchor",
+          "balance",
+          "balanceState"
+        ],
+        "title": "AccountBalanceView"
+      },
       "AccountCreate": {
         "properties": {
           "name": {
@@ -3491,7 +4269,8 @@
               "credit_card",
               "wallet",
               "cash",
-              "other"
+              "other",
+              "loan"
             ],
             "title": "Kind"
           },
@@ -3507,6 +4286,16 @@
               }
             ],
             "title": "Currency"
+          },
+          "balanceAnchor": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BalanceAnchor"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false,
@@ -3517,6 +4306,60 @@
         ],
         "title": "AccountCreate",
         "description": "A new account. Without a currency it takes the user's base currency."
+      },
+      "AccountObligations": {
+        "properties": {
+          "cardBills": {
+            "items": {
+              "$ref": "#/components/schemas/CreditCardBillView"
+            },
+            "type": "array",
+            "title": "Cardbills"
+          },
+          "loanPlans": {
+            "items": {
+              "$ref": "#/components/schemas/DebtPlanView"
+            },
+            "type": "array",
+            "title": "Loanplans"
+          }
+        },
+        "type": "object",
+        "required": [
+          "cardBills",
+          "loanPlans"
+        ],
+        "title": "AccountObligations",
+        "description": "Unpaid card bills and loan installments for the active accounts."
+      },
+      "AccountOverview": {
+        "properties": {
+          "accounts": {
+            "items": {
+              "$ref": "#/components/schemas/AccountBalanceView"
+            },
+            "type": "array",
+            "title": "Accounts"
+          },
+          "positions": {
+            "items": {
+              "$ref": "#/components/schemas/CurrencyPosition"
+            },
+            "type": "array",
+            "title": "Positions"
+          },
+          "obligations": {
+            "$ref": "#/components/schemas/AccountObligations"
+          }
+        },
+        "type": "object",
+        "required": [
+          "accounts",
+          "positions",
+          "obligations"
+        ],
+        "title": "AccountOverview",
+        "description": "Account position and upcoming or overdue obligations."
       },
       "AccountRef": {
         "properties": {
@@ -3536,7 +4379,8 @@
               "credit_card",
               "wallet",
               "cash",
-              "other"
+              "other",
+              "loan"
             ],
             "title": "Kind"
           }
@@ -3574,7 +4418,8 @@
                   "credit_card",
                   "wallet",
                   "cash",
-                  "other"
+                  "other",
+                  "loan"
                 ]
               },
               {
@@ -3593,66 +4438,130 @@
               }
             ],
             "title": "Isarchived"
+          },
+          "balanceAnchor": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BalanceAnchor"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "expectedUpdatedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expectedupdatedat"
           }
         },
         "additionalProperties": false,
         "type": "object",
         "title": "AccountUpdate",
-        "description": "Partial update: a field left out (or null) stays as it is.\n\nThere is no `currency`: an account's currency is fixed when it is created, so sending\none is rejected like any other unknown field."
+        "description": "Omitted fields retain their values. An explicit null balanceAnchor clears the anchor.\n\nSetting or clearing balanceAnchor requires the account's last observed updatedAt in\nexpectedUpdatedAt.\n\nThere is no `currency`: an account's currency is fixed when it is created, so sending\none is rejected like any other unknown field."
       },
-      "AccountView": {
+      "BalanceAnchor": {
         "properties": {
-          "id": {
+          "asOf": {
             "type": "string",
-            "format": "uuid",
-            "title": "Id"
+            "format": "date",
+            "title": "Asof"
           },
-          "name": {
-            "type": "string",
-            "title": "Name"
+          "amountMinor": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": -1000000000000000.0,
+            "title": "Amountminor"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "asOf",
+          "amountMinor"
+        ],
+        "title": "BalanceAnchor",
+        "description": "Start-of-day balance in account currency minor units. Negative means overdraft or credit."
+      },
+      "BalanceLedger": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/BalanceMovement"
+            },
+            "type": "array",
+            "title": "Items"
           },
-          "kind": {
-            "type": "string",
-            "enum": [
-              "bank",
-              "credit_card",
-              "wallet",
-              "cash",
-              "other"
+          "nextOffset": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
             ],
-            "title": "Kind"
-          },
-          "currency": {
-            "type": "string",
-            "title": "Currency"
-          },
-          "isArchived": {
-            "type": "boolean",
-            "title": "Isarchived"
-          },
-          "createdAt": {
-            "type": "string",
-            "format": "date-time",
-            "title": "Createdat"
-          },
-          "updatedAt": {
-            "type": "string",
-            "format": "date-time",
-            "title": "Updatedat"
+            "title": "Nextoffset"
           }
         },
         "type": "object",
         "required": [
-          "id",
-          "name",
-          "kind",
-          "currency",
-          "isArchived",
-          "createdAt",
-          "updatedAt"
+          "items",
+          "nextOffset"
         ],
-        "title": "AccountView",
-        "description": "An account as clients see it. An archived account stays on past transactions."
+        "title": "BalanceLedger"
+      },
+      "BalanceMovement": {
+        "properties": {
+          "sourceKind": {
+            "type": "string",
+            "enum": [
+              "transaction",
+              "shared_expense",
+              "settlement"
+            ],
+            "title": "Sourcekind"
+          },
+          "sourceId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Sourceid"
+          },
+          "occurredOn": {
+            "type": "string",
+            "format": "date",
+            "title": "Occurredon"
+          },
+          "cashEffect": {
+            "$ref": "#/components/schemas/MoneyAmount"
+          },
+          "balanceAfter": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MoneyAmount"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "sourceKind",
+          "sourceId",
+          "occurredOn",
+          "cashEffect",
+          "balanceAfter"
+        ],
+        "title": "BalanceMovement"
       },
       "BalanceView": {
         "properties": {
@@ -3947,7 +4856,15 @@
               "to_account",
               "friend",
               "payer",
-              "split"
+              "split",
+              "statement_period_start",
+              "statement_period_end",
+              "statement_date",
+              "due_date",
+              "lender",
+              "cadence",
+              "bill",
+              "minimum_due"
             ],
             "title": "Field"
           },
@@ -4266,7 +5183,9 @@
             "enum": [
               "amount_unverified",
               "possible_duplicate",
-              "bulk_save"
+              "bulk_save",
+              "liability_write",
+              "liability_transfer"
             ],
             "title": "Reason"
           },
@@ -4495,6 +5414,256 @@
         ],
         "title": "ConversationView"
       },
+      "CreditCardBillCreate": {
+        "properties": {
+          "periodStart": {
+            "type": "string",
+            "format": "date",
+            "title": "Periodstart"
+          },
+          "periodEnd": {
+            "type": "string",
+            "format": "date",
+            "title": "Periodend"
+          },
+          "statementDate": {
+            "type": "string",
+            "format": "date",
+            "title": "Statementdate"
+          },
+          "dueDate": {
+            "type": "string",
+            "format": "date",
+            "title": "Duedate"
+          },
+          "totalDue": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Totaldue"
+          },
+          "minimumDue": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Minimumdue"
+          },
+          "accountId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Accountid"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "periodStart",
+          "periodEnd",
+          "statementDate",
+          "dueDate",
+          "totalDue",
+          "accountId"
+        ],
+        "title": "CreditCardBillCreate"
+      },
+      "CreditCardBillUpdate": {
+        "properties": {
+          "periodStart": {
+            "type": "string",
+            "format": "date",
+            "title": "Periodstart"
+          },
+          "periodEnd": {
+            "type": "string",
+            "format": "date",
+            "title": "Periodend"
+          },
+          "statementDate": {
+            "type": "string",
+            "format": "date",
+            "title": "Statementdate"
+          },
+          "dueDate": {
+            "type": "string",
+            "format": "date",
+            "title": "Duedate"
+          },
+          "totalDue": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Totaldue"
+          },
+          "minimumDue": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Minimumdue"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "periodStart",
+          "periodEnd",
+          "statementDate",
+          "dueDate",
+          "totalDue"
+        ],
+        "title": "CreditCardBillUpdate"
+      },
+      "CreditCardBillView": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "accountId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Accountid"
+          },
+          "periodStart": {
+            "type": "string",
+            "format": "date",
+            "title": "Periodstart"
+          },
+          "periodEnd": {
+            "type": "string",
+            "format": "date",
+            "title": "Periodend"
+          },
+          "statementDate": {
+            "type": "string",
+            "format": "date",
+            "title": "Statementdate"
+          },
+          "dueDate": {
+            "type": "string",
+            "format": "date",
+            "title": "Duedate"
+          },
+          "totalDue": {
+            "$ref": "#/components/schemas/MoneyAmount"
+          },
+          "minimumDue": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MoneyAmount"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "paidAmount": {
+            "$ref": "#/components/schemas/MoneyAmount"
+          },
+          "remainingDue": {
+            "$ref": "#/components/schemas/MoneyAmount"
+          },
+          "minimumRemaining": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MoneyAmount"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "open",
+              "partially_paid",
+              "paid",
+              "overdue"
+            ],
+            "title": "Status"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "accountId",
+          "periodStart",
+          "periodEnd",
+          "statementDate",
+          "dueDate",
+          "totalDue",
+          "minimumDue",
+          "paidAmount",
+          "remainingDue",
+          "minimumRemaining",
+          "status"
+        ],
+        "title": "CreditCardBillView"
+      },
+      "CurrencyPosition": {
+        "properties": {
+          "currency": {
+            "type": "string",
+            "title": "Currency"
+          },
+          "assets": {
+            "$ref": "#/components/schemas/MoneyAmount"
+          },
+          "liabilities": {
+            "$ref": "#/components/schemas/MoneyAmount"
+          },
+          "net": {
+            "$ref": "#/components/schemas/MoneyAmount"
+          },
+          "excludedAccounts": {
+            "items": {
+              "$ref": "#/components/schemas/AccountRef"
+            },
+            "type": "array",
+            "title": "Excludedaccounts"
+          }
+        },
+        "type": "object",
+        "required": [
+          "currency",
+          "assets",
+          "liabilities",
+          "net",
+          "excludedAccounts"
+        ],
+        "title": "CurrencyPosition"
+      },
       "CurrencyReport": {
         "properties": {
           "currency": {
@@ -4602,6 +5771,169 @@
           "incomeByCategory"
         ],
         "title": "CurrencySummary"
+      },
+      "DebtDueAction": {
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "advance",
+              "skip"
+            ],
+            "title": "Action"
+          },
+          "expectedNextDueDate": {
+            "type": "string",
+            "format": "date",
+            "title": "Expectednextduedate"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "action",
+          "expectedNextDueDate"
+        ],
+        "title": "DebtDueAction",
+        "description": "Advance or skip the specific due date the user reviewed."
+      },
+      "DebtPlanInput": {
+        "properties": {
+          "lender": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Lender"
+          },
+          "installment": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Installment"
+          },
+          "cadence": {
+            "type": "string",
+            "enum": [
+              "weekly",
+              "fortnightly",
+              "monthly",
+              "quarterly",
+              "yearly"
+            ],
+            "title": "Cadence"
+          },
+          "nextDueDate": {
+            "type": "string",
+            "format": "date",
+            "title": "Nextduedate"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "lender",
+          "cadence",
+          "nextDueDate"
+        ],
+        "title": "DebtPlanInput",
+        "description": "The complete editable details of a debt plan."
+      },
+      "DebtPlanView": {
+        "properties": {
+          "accountId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Accountid"
+          },
+          "lender": {
+            "type": "string",
+            "title": "Lender"
+          },
+          "installment": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MoneyAmount"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "cadence": {
+            "type": "string",
+            "enum": [
+              "weekly",
+              "fortnightly",
+              "monthly",
+              "quarterly",
+              "yearly"
+            ],
+            "title": "Cadence"
+          },
+          "nextDueDate": {
+            "type": "string",
+            "format": "date",
+            "title": "Nextduedate"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "dueState": {
+            "type": "string",
+            "enum": [
+              "upcoming",
+              "due",
+              "overdue",
+              "paid"
+            ],
+            "title": "Duestate"
+          },
+          "paidThisCycle": {
+            "$ref": "#/components/schemas/MoneyAmount"
+          }
+        },
+        "type": "object",
+        "required": [
+          "accountId",
+          "lender",
+          "installment",
+          "cadence",
+          "nextDueDate",
+          "note",
+          "dueState",
+          "paidThisCycle"
+        ],
+        "title": "DebtPlanView",
+        "description": "A loan reminder and the latest recorded repayment progress."
       },
       "DraftPreview": {
         "properties": {
@@ -5368,6 +6700,256 @@
         "title": "InviteCodeSent",
         "description": "The address a one-time code was emailed to, so the screen can say where to look."
       },
+      "LiabilityDue": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "account": {
+            "$ref": "#/components/schemas/AccountRef"
+          },
+          "dueOn": {
+            "type": "string",
+            "format": "date",
+            "title": "Dueon"
+          },
+          "amount": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MoneyAmount"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "paid": {
+            "$ref": "#/components/schemas/MoneyAmount"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "open",
+              "partially_paid",
+              "overdue",
+              "paid",
+              "upcoming",
+              "due"
+            ],
+            "title": "Status"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "account",
+          "dueOn",
+          "amount",
+          "paid",
+          "status"
+        ],
+        "title": "LiabilityDue",
+        "description": "A card bill's remaining due or a loan's scheduled installment and recorded progress."
+      },
+      "LiabilityInteraction": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "liability",
+            "title": "Type",
+            "default": "liability"
+          },
+          "version": {
+            "type": "integer",
+            "const": 1,
+            "title": "Version",
+            "default": 1
+          },
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "account_balance",
+              "account_position",
+              "next_due",
+              "bill_saved",
+              "plan_saved"
+            ],
+            "title": "Kind"
+          },
+          "language": {
+            "type": "string",
+            "enum": [
+              "english",
+              "hinglish",
+              "gujarati"
+            ],
+            "title": "Language"
+          },
+          "accounts": {
+            "items": {
+              "$ref": "#/components/schemas/AccountBalanceView"
+            },
+            "type": "array",
+            "maxItems": 10,
+            "title": "Accounts"
+          },
+          "positions": {
+            "items": {
+              "$ref": "#/components/schemas/LiabilityPosition"
+            },
+            "type": "array",
+            "maxItems": 10,
+            "title": "Positions"
+          },
+          "obligations": {
+            "items": {
+              "$ref": "#/components/schemas/LiabilityDue"
+            },
+            "type": "array",
+            "maxItems": 10,
+            "title": "Obligations"
+          },
+          "hasMore": {
+            "type": "boolean",
+            "title": "Hasmore",
+            "default": false
+          },
+          "accountHref": {
+            "type": "string",
+            "pattern": "^/accounts(?:\\?account=[0-9a-f-]{36})?$",
+            "title": "Accounthref"
+          }
+        },
+        "type": "object",
+        "required": [
+          "type",
+          "version",
+          "id",
+          "kind",
+          "language",
+          "accounts",
+          "positions",
+          "obligations",
+          "hasMore",
+          "accountHref"
+        ],
+        "title": "LiabilityInteraction",
+        "description": "Versioned snapshot of account balances, per-currency position, or obligations."
+      },
+      "LiabilityPosition": {
+        "properties": {
+          "currency": {
+            "type": "string",
+            "title": "Currency"
+          },
+          "assets": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MoneyAmount"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "liabilities": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MoneyAmount"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "net": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MoneyAmount"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "excludedAccounts": {
+            "items": {
+              "$ref": "#/components/schemas/AccountRef"
+            },
+            "type": "array",
+            "title": "Excludedaccounts"
+          }
+        },
+        "type": "object",
+        "required": [
+          "currency",
+          "assets",
+          "liabilities",
+          "net",
+          "excludedAccounts"
+        ],
+        "title": "LiabilityPosition",
+        "description": "Known balances from one currency, or empty totals when all accounts are unknown."
+      },
+      "LoanPlanOverview": {
+        "properties": {
+          "plan": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DebtPlanView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "recentRepayments": {
+            "items": {
+              "$ref": "#/components/schemas/LoanRepayment"
+            },
+            "type": "array",
+            "title": "Recentrepayments"
+          }
+        },
+        "type": "object",
+        "required": [
+          "plan",
+          "recentRepayments"
+        ],
+        "title": "LoanPlanOverview",
+        "description": "The optional plan and recent repayments for a loan."
+      },
+      "LoanRepayment": {
+        "properties": {
+          "transactionId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Transactionid"
+          },
+          "occurredOn": {
+            "type": "string",
+            "format": "date",
+            "title": "Occurredon"
+          },
+          "amount": {
+            "$ref": "#/components/schemas/MoneyAmount"
+          }
+        },
+        "type": "object",
+        "required": [
+          "transactionId",
+          "occurredOn",
+          "amount"
+        ],
+        "title": "LoanRepayment",
+        "description": "A transfer received into the loan account."
+      },
       "LoginRequest": {
         "properties": {
           "email": {
@@ -5625,6 +7207,9 @@
                   "$ref": "#/components/schemas/ReportInteraction"
                 },
                 {
+                  "$ref": "#/components/schemas/LiabilityInteraction"
+                },
+                {
                   "$ref": "#/components/schemas/TransactionListInteraction"
                 },
                 {
@@ -5636,6 +7221,7 @@
                 "mapping": {
                   "clarification": "#/components/schemas/ClarificationInteraction",
                   "confirmation": "#/components/schemas/ConfirmationInteraction",
+                  "liability": "#/components/schemas/LiabilityInteraction",
                   "report": "#/components/schemas/ReportInteraction",
                   "suggestions": "#/components/schemas/SuggestionsInteraction",
                   "summary": "#/components/schemas/SummaryInteraction",
@@ -6024,6 +7610,63 @@
         "title": "PasswordResetRequested",
         "description": "The reply to every reset request. It is the same whether or not the email has an\naccount, so nobody can use it to find out who is registered."
       },
+      "PaymentAllocation": {
+        "properties": {
+          "billId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Billid"
+          },
+          "amountMinor": {
+            "type": "integer",
+            "exclusiveMinimum": 0.0,
+            "title": "Amountminor"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "billId",
+          "amountMinor"
+        ],
+        "title": "PaymentAllocation",
+        "description": "An exact payment contribution to one bill."
+      },
+      "PaymentAllocationRequest": {
+        "properties": {
+          "allocations": {
+            "items": {
+              "$ref": "#/components/schemas/PaymentAllocation"
+            },
+            "type": "array",
+            "title": "Allocations"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "allocations"
+        ],
+        "title": "PaymentAllocationRequest",
+        "description": "The complete desired allocation of a transfer, with the remainder unallocated."
+      },
+      "PaymentAllocationView": {
+        "properties": {
+          "allocations": {
+            "items": {
+              "$ref": "#/components/schemas/PaymentAllocation"
+            },
+            "type": "array",
+            "title": "Allocations"
+          }
+        },
+        "type": "object",
+        "required": [
+          "allocations"
+        ],
+        "title": "PaymentAllocationView",
+        "description": "The repayment's allocation as computed from the current ledger."
+      },
       "PeriodView": {
         "properties": {
           "start": {
@@ -6373,6 +8016,22 @@
               }
             ],
             "title": "Locale"
+          },
+          "assistantLanguage": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "english",
+                  "hinglish",
+                  "gujarati"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Assistantlanguage"
           }
         },
         "additionalProperties": false,
@@ -6392,13 +8051,24 @@
           "locale": {
             "type": "string",
             "title": "Locale"
+          },
+          "assistantLanguage": {
+            "type": "string",
+            "enum": [
+              "english",
+              "hinglish",
+              "gujarati"
+            ],
+            "title": "Assistantlanguage",
+            "default": "english"
           }
         },
         "type": "object",
         "required": [
           "baseCurrency",
           "timezone",
-          "locale"
+          "locale",
+          "assistantLanguage"
         ],
         "title": "ProfileView"
       },
@@ -8565,6 +10235,58 @@
         ],
         "title": "ValidationError"
       },
+      "VoiceConfig": {
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled"
+          }
+        },
+        "type": "object",
+        "required": [
+          "enabled"
+        ],
+        "title": "VoiceConfig",
+        "description": "Whether the authenticated chat should offer voice input."
+      },
+      "VoiceTranscription": {
+        "properties": {
+          "transcript": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Transcript"
+          },
+          "language": {
+            "type": "string",
+            "enum": [
+              "en-IN",
+              "hi-IN",
+              "gu-IN"
+            ],
+            "title": "Language"
+          },
+          "durationMs": {
+            "type": "integer",
+            "maximum": 45000.0,
+            "minimum": 1.0,
+            "title": "Durationms"
+          },
+          "requestId": {
+            "type": "string",
+            "title": "Requestid"
+          }
+        },
+        "type": "object",
+        "required": [
+          "transcript",
+          "language",
+          "durationMs",
+          "requestId"
+        ],
+        "title": "VoiceTranscription",
+        "description": "Editable text and bounded metadata for a single recording."
+      },
       "InteractionEvent": {
         "properties": {
           "type": {
@@ -8578,6 +10300,7 @@
               "mapping": {
                 "clarification": "#/components/schemas/ClarificationInteraction",
                 "confirmation": "#/components/schemas/ConfirmationInteraction",
+                "liability": "#/components/schemas/LiabilityInteraction",
                 "report": "#/components/schemas/ReportInteraction",
                 "suggestions": "#/components/schemas/SuggestionsInteraction",
                 "summary": "#/components/schemas/SummaryInteraction",
@@ -8601,6 +10324,9 @@
               },
               {
                 "$ref": "#/components/schemas/ReportInteraction"
+              },
+              {
+                "$ref": "#/components/schemas/LiabilityInteraction"
               },
               {
                 "$ref": "#/components/schemas/TransactionListInteraction"

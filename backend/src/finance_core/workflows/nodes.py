@@ -8,12 +8,14 @@ from __future__ import annotations
 
 import logging
 import uuid
+from dataclasses import replace
 from datetime import date
 from decimal import Decimal
 from typing import Any
 
 from langgraph.runtime import Runtime
 from langgraph.types import Command, interrupt
+from pydantic import TypeAdapter
 
 from finance_core.accounts.names import infer_account_kind, resolve_account_name
 from finance_core.accounts.schemas import AccountCreate, AccountView
@@ -39,17 +41,20 @@ from finance_core.friends.service import FriendService
 from finance_core.friends.settlements import SettlementService
 from finance_core.friends.shared_expenses import SharedExpenseService
 from finance_core.ids import derived_id
-from finance_core.interactions import ReportInteraction
+from finance_core.interactions import ConfirmationInteraction, Interaction, ReportInteraction
 from finance_core.llm.base import (
     CategoryHint,
     LLMUnavailableError,
     PendingQuestion,
     ReplyRequest,
     UnderstandRequest,
+    UnderstandResult,
 )
+from finance_core.llm.liabilities import read_liability, reconcile_liability
 from finance_core.llm.rules import RulesLLMClient
 from finance_core.llm.schemas import BalanceSpec, PeriodSpec, ReportSpec, SearchSpec, SettlementSpec
 from finance_core.merchants.service import MerchantRuleService
+from finance_core.money import has_unsupported_fraction
 from finance_core.reports.service import ReportService
 from finance_core.transactions.schemas import (
     NewTransaction,
@@ -60,6 +65,7 @@ from finance_core.transactions.schemas import (
 from finance_core.transactions.service import TransactionService
 from finance_core.workflows.answers import AnswerApplier, AnswerOutcome, pending_field
 from finance_core.workflows.category_choice import CategoryOption, choose_category
+from finance_core.workflows.chat_language import chat_copy, chat_error
 from finance_core.workflows.drafts import (
     TransactionDraft,
     draft_from_extraction,
@@ -71,6 +77,18 @@ from finance_core.workflows.friend_replies import (
     compose_settlement_saved,
     compose_unclear_balance_question,
     compose_unclear_settlement,
+)
+from finance_core.workflows.liability_nodes import (
+    LiabilityNodes,
+    liability_reply,
+    route_liability,
+    start_new_request,
+)
+from finance_core.workflows.liability_transfers import (
+    answer_liability_transfer,
+    liability_transfer_is_current,
+    prepare_liability_transfer,
+    stale_transfer_message,
 )
 from finance_core.workflows.questions import build_question
 from finance_core.workflows.reconcile import reconcile
@@ -97,6 +115,7 @@ logger = logging.getLogger(__name__)
 
 MAX_DRAFTS = 10
 MAX_SEARCH_RESULTS = 20
+_INTERACTIONS = TypeAdapter(list[Interaction])
 # Per-turn keys cleared whenever a new request starts.
 _TURN_RESET: dict[str, Any] = {
     "drafts": [],
@@ -104,6 +123,9 @@ _TURN_RESET: dict[str, Any] = {
     "rounds": 0,
     "notice": None,
     "followup": None,
+    "liability_read": None,
+    "liability_draft": None,
+    "liability_reply": None,
     "abandoned": False,
     "period": None,
     "search": None,
@@ -332,15 +354,27 @@ def _filed_by_merchant_rule(
 class FinanceNodes:
     def __init__(self, deps: AgentDeps) -> None:
         self._deps = deps
+        self.liabilities = LiabilityNodes(deps)
 
     # -- understand -----------------------------------------------------------------------
 
     async def understand(self, state: FinanceState, runtime: Runtime[TurnContext]) -> Command[str]:
         ctx = runtime.context
         settings = self._deps.settings
-        runtime.stream_writer(status_event("understanding", "Reading your message…"))
+        runtime.stream_writer(
+            status_event("understanding", chat_copy(ctx.assistant_language, "reading"))
+        )
         text = (state.get("user_text") or "")[: settings.agent_max_input_chars]
         followup = state.get("followup")
+        if has_unsupported_fraction(text):
+            return Command(
+                goto="respond",
+                update={
+                    **_TURN_RESET,
+                    "outcome": "unsupported_fraction",
+                    "last_message_id": state.get("message_id"),
+                },
+            )
 
         history = list(state.get("history") or [])
         if followup:
@@ -359,6 +393,7 @@ class FinanceNodes:
             timezone=ctx.timezone,
             base_currency=ctx.base_currency,
             locale=ctx.locale,
+            assistant_language=ctx.assistant_language,
             categories=[CategoryHint(c.slug, c.name, c.kind) for c in categories],
             accounts=[account.name for account in accounts],
             friends=[friend.name for friend in friends],
@@ -374,7 +409,7 @@ class FinanceNodes:
             ),
         )
         try:
-            result = await self._deps.llm.understand(request)
+            result = await self._understanding(request)
         except LLMUnavailableError:
             return Command(
                 goto="respond",
@@ -386,15 +421,6 @@ class FinanceNodes:
                 },
             )
         understanding = result.understanding
-        if result.source != "rules":
-            understanding = reconcile(
-                understanding,
-                text,
-                today=ctx.today,
-                locale=ctx.locale,
-                account_names=request.accounts,
-                friend_names=request.friends,
-            )
         meta = {
             "intent": understanding.intent,
             "source": result.source,
@@ -437,6 +463,10 @@ class FinanceNodes:
             "abandoned": bool(followup and state.get("drafts")),
         }
         intent = understanding.intent
+        if liability := route_liability(
+            understanding, update, ctx, text=text, message_id=state["message_id"]
+        ):
+            return liability
         if intent == "record_transactions":
             message_id = state.get("message_id") or ""
             drafts = [
@@ -471,6 +501,44 @@ class FinanceNodes:
                 goto="summarize" if intent == "spending_summary" else "search", update=update
             )
         return Command(goto="respond", update=update)
+
+    async def _understanding(self, request: UnderstandRequest) -> UnderstandResult:
+        try:
+            result = await self._deps.llm.understand(request)
+        except LLMUnavailableError:
+            liability = read_liability(
+                request.text,
+                today=request.today,
+                locale=request.locale,
+                account_names=request.accounts,
+                friend_names=request.friends,
+            )
+            if liability is None:
+                raise
+            return UnderstandResult(
+                understanding=liability, source="rules", latency_ms=0, degraded=True
+            )
+        if result.source == "rules":
+            return result
+        verified = reconcile_liability(
+            result.understanding,
+            request.text,
+            today=request.today,
+            locale=request.locale,
+            account_names=request.accounts,
+            friend_names=request.friends,
+        )
+        return replace(
+            result,
+            understanding=reconcile(
+                verified,
+                request.text,
+                today=request.today,
+                locale=request.locale,
+                account_names=request.accounts,
+                friend_names=request.friends,
+            ),
+        )
 
     @staticmethod
     def _route_settlement(
@@ -553,6 +621,35 @@ class FinanceNodes:
             merchant_rules = MerchantRuleService(session, clock=self._deps.clock)
             account_service = AccountService(session)
             active_accounts = await account_service.list_accounts(ctx.user)
+            if drafts[0].liability_kind:
+                review = prepare_liability_transfer(
+                    ctx,
+                    drafts[0],
+                    active_accounts,
+                    rounds=rounds,
+                    notice=state.get("notice"),
+                )
+                update: FinanceState = {
+                    "drafts": _dump([review.draft]),
+                    "pending": None,
+                    "notice": None,
+                }
+                if review.text:
+                    return Command(
+                        goto="respond", update={**liability_reply(review.text), "drafts": []}
+                    )
+                if review.pending is None:
+                    return Command(goto="save", update=update)
+                # A final review can follow the last allowed clarification.
+                limit = settings.agent_max_clarification_rounds
+                if isinstance(review.pending, ConfirmationInteraction):
+                    limit += 1
+                if rounds >= limit:
+                    return Command(
+                        goto="respond", update={"drafts": [], "pending": None, "outcome": "gave_up"}
+                    )
+                update["pending"] = review.pending.model_dump(mode="json", by_alias=True)
+                return Command(goto="clarify", update=update)
             friends = await FriendService(session, clock=self._deps.clock).list_friends(ctx.user)
             for index, draft in enumerate(drafts):
                 drafts[index] = await _file_under_category(
@@ -596,6 +693,7 @@ class FinanceNodes:
                     ),
                     friend_options=friends,
                     notice=state.get("notice"),
+                    language=ctx.assistant_language,
                 )
                 return Command(
                     goto="clarify",
@@ -618,6 +716,8 @@ class FinanceNodes:
 
         ctx = runtime.context
         payload = resume if isinstance(resume, dict) else {}
+        if state.get("liability_read") or state.get("liability_draft"):
+            return self.liabilities.resume(state, ctx, pending, payload)
         processed = {"last_message_id": payload.get("messageId") or state.get("last_message_id")}
         rounds = int(state.get("rounds") or 0) + 1
         drafts = _drafts(state)
@@ -628,15 +728,20 @@ class FinanceNodes:
             )
 
         async with self._deps.session_factory() as session:
+            accounts = await AccountService(session).list_accounts(ctx.user)
             applier = AnswerApplier(
                 CategoryService(session),
                 user_id=ctx.user_id,
                 today=ctx.today,
                 locale=ctx.locale,
-                accounts=await AccountService(session).list_accounts(ctx.user),
+                accounts=accounts,
                 friends=await FriendService(session, clock=self._deps.clock).list_friends(ctx.user),
             )
-            if payload.get("kind") == "text":
+            if drafts[index].liability_kind:
+                outcome = await answer_liability_transfer(
+                    ctx, drafts[index], pending, payload, accounts, applier
+                )
+            elif payload.get("kind") == "text":
                 outcome = await applier.from_text(
                     pending, str(payload.get("text", "")), drafts[index]
                 )
@@ -646,6 +751,8 @@ class FinanceNodes:
                 outcome = AnswerOutcome("invalid", notice="Sorry, I didn't get that.")
 
         if outcome.kind == "not_an_answer":
+            if drafts[index].liability_kind:
+                return start_new_request(payload, state.get("message_id"))
             # Let the model decide: an answer in other words, or a new request entirely.
             return Command(
                 goto="understand",
@@ -693,7 +800,7 @@ class FinanceNodes:
         - each draft has a deterministic id -> per-row idempotency key;
         - check-before-act on the originating message catches a re-extracted retry."""
         ctx = runtime.context
-        runtime.stream_writer(status_event("saving", "Saving…"))
+        runtime.stream_writer(status_event("saving", chat_copy(ctx.assistant_language, "saving")))
         drafts = _drafts(state)
         if not drafts:
             return {"outcome": "nothing_to_record"}
@@ -717,6 +824,10 @@ class FinanceNodes:
             else:
                 categories = CategoryService(session)
                 accounts = AccountService(session)
+                if drafts[0].liability_kind and not await liability_transfer_is_current(
+                    ctx, drafts[0], accounts
+                ):
+                    return {**liability_reply(stale_transfer_message(ctx)), "drafts": []}
                 items = []
                 active = {str(a.id): a for a in await accounts.list_accounts(ctx.user)}
                 for draft in drafts:
@@ -947,7 +1058,7 @@ class FinanceNodes:
         was named. Not retried automatically: a settlement has no idempotency key, so a retry
         after a lost commit acknowledgement would record it twice."""
         ctx = runtime.context
-        runtime.stream_writer(status_event("saving", "Saving…"))
+        runtime.stream_writer(status_event("saving", chat_copy(ctx.assistant_language, "saving")))
         plan = state.get("settlement") or {}
         spec = SettlementSpec.model_validate(plan)
         paid_by_friend = spec.direction == "friend_paid_me"
@@ -955,7 +1066,9 @@ class FinanceNodes:
             accounts = await AccountService(session).list_accounts(ctx.user)
             account = resolve_account_name(spec.account, accounts) if spec.account else None
             try:
-                created, _ = await SettlementService(session, clock=self._deps.clock).create(
+                created, _ = await SettlementService(
+                    session, clock=self._deps.clock, generation=self._deps.generation
+                ).create(
                     ctx.user,
                     SettlementCreate(
                         friend_id=uuid.UUID(plan["friend_id"]),
@@ -989,7 +1102,9 @@ class FinanceNodes:
     async def balances(self, state: FinanceState, runtime: Runtime[TurnContext]) -> dict[str, Any]:
         """Who owes whom, read from the balances the database worked out."""
         ctx = runtime.context
-        runtime.stream_writer(status_event("summarizing", "Checking your balances…"))
+        runtime.stream_writer(
+            status_event("summarizing", chat_copy(ctx.assistant_language, "balances"))
+        )
         spec = BalanceSpec.model_validate(state.get("balance") or {})
         async with self._deps.session_factory() as session:
             friends = await FriendService(session, clock=self._deps.clock).list_friends(ctx.user)
@@ -1032,7 +1147,9 @@ class FinanceNodes:
 
     async def summarize(self, state: FinanceState, runtime: Runtime[TurnContext]) -> dict[str, Any]:
         ctx = runtime.context
-        runtime.stream_writer(status_event("summarizing", "Adding up your transactions…"))
+        runtime.stream_writer(
+            status_event("summarizing", chat_copy(ctx.assistant_language, "summary"))
+        )
         period = self._period(state, ctx)
         async with self._deps.session_factory() as session:
             summary = await ReportService(
@@ -1047,7 +1164,9 @@ class FinanceNodes:
     async def report(self, state: FinanceState, runtime: Runtime[TurnContext]) -> dict[str, Any]:
         """Read a report; only the reporting service computes its financial values."""
         ctx = runtime.context
-        runtime.stream_writer(status_event("reporting", "Preparing your report…"))
+        runtime.stream_writer(
+            status_event("reporting", chat_copy(ctx.assistant_language, "report"))
+        )
         spec = PeriodSpec.model_validate(state.get("period") or {})
         request = ReportSpec.model_validate(state.get("report_request") or {})
         try:
@@ -1077,7 +1196,9 @@ class FinanceNodes:
 
     async def search(self, state: FinanceState, runtime: Runtime[TurnContext]) -> dict[str, Any]:
         ctx = runtime.context
-        runtime.stream_writer(status_event("searching", "Looking through your transactions…"))
+        runtime.stream_writer(
+            status_event("searching", chat_copy(ctx.assistant_language, "search"))
+        )
         spec = SearchSpec.model_validate(state.get("search") or {})
         period = self._period(state, ctx)
         async with self._deps.session_factory() as session:
@@ -1136,7 +1257,10 @@ class FinanceNodes:
         ui: list[Any] = []
         streamed = False
 
-        if outcome == "saved":
+        if reply := state.get("liability_reply"):
+            text = reply["text"]
+            ui = _INTERACTIONS.validate_python(reply["ui"])
+        elif outcome == "saved":
             text, ui = compose_saved(
                 state.get("saved") or [],
                 today=ctx.today,
@@ -1147,23 +1271,35 @@ class FinanceNodes:
                 shared=state.get("shared_saved") or [],
                 added_friends=state.get("added_friends") or [],
                 interaction_id=f"{base_id}-saved",
+                language=ctx.assistant_language,
             )
         elif outcome == "summary" and state.get("summary"):
             text, ui = compose_summary(
                 state["summary"] or {},
                 {"category": (state.get("search") or {}).get("category")},
                 interaction_id=f"{base_id}-summary",
+                language=ctx.assistant_language,
             )
         elif outcome == "report" and state.get("report_result"):
             card = ReportInteraction.model_validate(state["report_result"])
-            text = f"Your {card.currency} {card.kind} report for {card.period.start} to {card.period.end}. Other currencies stay separate."
+            text = (
+                f"Your {card.currency} {card.kind} report for {card.period.start} to {card.period.end}. Other currencies stay separate."
+                if ctx.assistant_language == "english"
+                else chat_copy(ctx.assistant_language, "report_ready").format(
+                    currency=card.currency, start=card.period.start, end=card.period.end
+                )
+            )
             ui = [card]
         elif outcome == "invalid_report_period":
             text = "That report period is invalid. Choose inclusive start and end dates covering at most five years."
         elif outcome == "invalid_report_currency":
             text = "Choose a supported ISO currency for the report."
         elif outcome == "search" and state.get("results"):
-            text, ui = compose_search(state["results"] or {}, interaction_id=f"{base_id}-list")
+            text, ui = compose_search(
+                state["results"] or {},
+                interaction_id=f"{base_id}-list",
+                language=ctx.assistant_language,
+            )
         elif outcome == "settlement_saved" and state.get("settlement_saved"):
             saved = state["settlement_saved"] or {}
             text = compose_settlement_saved(
@@ -1175,12 +1311,14 @@ class FinanceNodes:
                 account=saved["account"],
                 warning=saved["warning"],
                 unmatched_account=saved["unmatchedAccount"],
+                language=ctx.assistant_language,
             )
         elif outcome == "balances" and state.get("balance_answer"):
             answer = state["balance_answer"] or {}
             text = compose_balances(
                 [FriendView.model_validate(f) for f in answer["friends"]],
                 asked_about=answer["askedAbout"],
+                language=ctx.assistant_language,
             )
         elif outcome in ("settlement_unclear", "balance_unclear") and state.get("friend_question"):
             ask = state["friend_question"] or {}
@@ -1189,32 +1327,18 @@ class FinanceNodes:
                 if outcome == "settlement_unclear"
                 else compose_unclear_balance_question
             )
-            text = compose(ask["reason"], ask["name"], ask["options"])
+            text = compose(
+                ask["reason"], ask["name"], ask["options"], language=ctx.assistant_language
+            )
+        elif outcome == "unsupported_fraction":
+            text = chat_copy(ctx.assistant_language, "unclear_amount")
         elif outcome in STATIC_REPLIES:
-            text = STATIC_REPLIES[outcome or ""]
+            text = chat_error(ctx.assistant_language, outcome or "", STATIC_REPLIES[outcome or ""])
+        elif ctx.assistant_language != "english":
+            text = chat_copy(ctx.assistant_language, "help")
         else:
-            intent = state.get("intent")
-            kind = intent if intent in ("help", "smalltalk", "out_of_scope") else "help"
-            user_text = state.get("user_text") or ""
-            parts: list[str] = []
-            async for chunk in self._deps.llm.stream_reply(
-                ReplyRequest(
-                    kind=kind,  # type: ignore[arg-type]
-                    text=user_text,
-                    locale=ctx.locale,
-                    history=_history(list(state.get("history") or []), 4),
-                )
-            ):
-                parts.append(chunk)
-                runtime.stream_writer(text_event(chunk))
+            text = await self._free_reply(state, runtime)
             streamed = True
-            text = "".join(parts).strip()
-            if not reply_is_grounded(text, user_text):
-                # Free-form replies must never carry invented financial figures.
-                fallback = RulesLLMClient().stream_reply(
-                    ReplyRequest(kind=kind, text=user_text, locale=ctx.locale)  # type: ignore[arg-type]
-                )
-                text = "".join([chunk async for chunk in fallback])
 
         if not streamed:
             runtime.stream_writer(text_event(text))
@@ -1225,3 +1349,24 @@ class FinanceNodes:
                 "ui": [item.model_dump(mode="json", by_alias=True) for item in ui],
             }
         }
+
+    async def _free_reply(self, state: FinanceState, runtime: Runtime[TurnContext]) -> str:
+        intent = state.get("intent")
+        kind = intent if intent in ("help", "smalltalk", "out_of_scope") else "help"
+        user_text = state.get("user_text") or ""
+        request = ReplyRequest(
+            kind=kind,  # type: ignore[arg-type]
+            text=user_text,
+            locale=runtime.context.locale,
+            history=_history(list(state.get("history") or []), 4),
+        )
+        parts: list[str] = []
+        async for chunk in self._deps.llm.stream_reply(request):
+            parts.append(chunk)
+            runtime.stream_writer(text_event(chunk))
+        text = "".join(parts).strip()
+        if not reply_is_grounded(text, user_text):
+            # Free-form replies must never carry invented financial figures.
+            fallback = RulesLLMClient().stream_reply(request)
+            return "".join([chunk async for chunk in fallback])
+        return text

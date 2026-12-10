@@ -37,6 +37,7 @@ class UserService:
             base_currency=profile.base_currency,
             timezone=profile.timezone,
             locale=profile.locale,
+            assistant_language=profile.assistant_language,
         )
 
     async def me(self, user_id: uuid.UUID) -> MeView:
@@ -57,6 +58,7 @@ class UserService:
             ("base_currency", "base_currency"),
             ("timezone", "timezone"),
             ("locale", "locale"),
+            ("assistant_language", "assistant_language"),
         ):
             value = getattr(update, field)
             if value is not None and value != getattr(profile, attr):

@@ -8,7 +8,7 @@ import uuid
 from dataclasses import dataclass
 
 from finance_core.cache.redis import RedisClient, RedisUnavailableError
-from finance_core.errors import RateLimitedError
+from finance_core.errors import RateLimitedError, ServiceUnavailableError
 
 logger = logging.getLogger(__name__)
 
@@ -124,17 +124,26 @@ class RateLimiter:
     def __init__(self, redis: RedisClient) -> None:
         self._redis = redis
 
-    async def hit(self, scope: str, identifier: str, *, limit: int, window_seconds: int) -> None:
+    async def hit(
+        self,
+        scope: str,
+        identifier: str,
+        *,
+        limit: int,
+        window_seconds: int,
+        fail_closed: bool = False,
+    ) -> None:
         """Count one request; raise `RateLimitedError` once `limit` is exceeded.
 
-        Fails open when Redis is unavailable: availability beats strict limiting here,
-        and the edge (Cloud Armor) still enforces coarse per-IP limits.
+        Paid features can require Redis to enforce their cost ceiling.
         """
         key = self._redis.key("rl", scope, identifier)
         try:
             count, ttl_ms = await self._redis.eval(_RATE_SCRIPT, [key], [window_seconds * 1000])
         except RedisUnavailableError:
             logger.warning("rate limiter unavailable", extra={"scope": scope})
+            if fail_closed:
+                raise ServiceUnavailableError("Please try again in a moment.") from None
             return
         if int(count) > limit:
             retry_after = max(1, int(ttl_ms) // 1000 if int(ttl_ms) > 0 else window_seconds)

@@ -12,6 +12,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { ClarificationCard, ConfirmationCard, type Respond } from "@/components/chat/cards/question-cards";
+import { LiabilityCard } from "@/components/chat/cards/liability-card";
 import { SavedCard, SummaryCard, TransactionListCard } from "@/components/chat/cards/result-cards";
 import { ReportCard } from "@/components/chat/cards/report-card";
 import { Composer } from "@/components/chat/composer";
@@ -65,6 +66,11 @@ export function ChatView({ conversationId }: { conversationId: string }) {
       });
       if (result.assistantMessage?.ui.some((item) => item.type === "transactions_saved")) {
         void invalidateLedger(queryClient);
+      }
+      if (result.assistantMessage?.ui.some((item) =>
+        item.type === "liability" && (item.kind === "bill_saved" || item.kind === "plan_saved"),
+      )) {
+        void queryClient.invalidateQueries({ queryKey: ["accounts"] });
       }
       void queryClient.invalidateQueries({ queryKey: keys.conversations });
     },
@@ -279,6 +285,7 @@ export function ChatView({ conversationId }: { conversationId: string }) {
         </div>
       </div>
       <Composer
+        key={conversationId}
         value={draft}
         onChange={setDraft}
         onSend={sendText}
@@ -364,6 +371,8 @@ function InteractionView({
       return <SummaryCard interaction={item} />;
     case "report":
       return <ReportCard interaction={item} />;
+    case "liability":
+      return <LiabilityCard interaction={item} />;
     case "transaction_list":
       return <TransactionListCard interaction={item} />;
     case "suggestions":

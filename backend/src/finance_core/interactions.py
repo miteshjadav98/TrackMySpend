@@ -13,19 +13,24 @@ from __future__ import annotations
 
 from datetime import date, datetime
 from typing import Annotated, Literal
+from uuid import UUID
 
 from pydantic import Field
 
+from finance_core.accounts.schemas import AccountBalanceView, AccountRef
 from finance_core.friends.schemas import SharedExpenseView
 from finance_core.reports.schemas import CurrencyReport, PeriodView, SpendingSummary
 from finance_core.schemas import ApiInput, ApiModel, MoneyAmount
 from finance_core.transactions.schemas import TransactionView
+from finance_core.users.context import AssistantLanguage
 
 INTERACTION_VERSION = 1
 
 ClarifiableField = Literal[
     "type", "amount", "currency", "category", "date", "description", "payment_method",
-    "account", "to_account", "friend", "payer", "split",
+    "account", "to_account", "friend", "payer", "split", "statement_period_start",
+    "statement_period_end", "statement_date", "due_date", "lender", "cadence",
+    "bill", "minimum_due",
 ]  # fmt: skip
 InputKind = Literal["single_select", "multi_select", "text", "amount", "date"]
 
@@ -86,7 +91,13 @@ class ConfirmationInteraction(ApiModel):
     id: str
     version: int = INTERACTION_VERSION
     message: str
-    reason: Literal["amount_unverified", "possible_duplicate", "bulk_save"]
+    reason: Literal[
+        "amount_unverified",
+        "possible_duplicate",
+        "bulk_save",
+        "liability_write",
+        "liability_transfer",
+    ]
     confirm_label: str = "Save"
     cancel_label: str = "Cancel"
     drafts: list[DraftPreview] = Field(default_factory=list)
@@ -125,6 +136,42 @@ class ReportInteraction(ApiModel):
     report_href: str = Field(pattern=r"^/reports\?")
 
 
+class LiabilityPosition(ApiModel):
+    """Known balances from one currency, or empty totals when all accounts are unknown."""
+
+    currency: str
+    assets: MoneyAmount | None
+    liabilities: MoneyAmount | None
+    net: MoneyAmount | None
+    excluded_accounts: list[AccountRef]
+
+
+class LiabilityDue(ApiModel):
+    """A card bill's remaining due or a loan's scheduled installment and recorded progress."""
+
+    id: UUID
+    account: AccountRef
+    due_on: date
+    amount: MoneyAmount | None
+    paid: MoneyAmount
+    status: Literal["open", "partially_paid", "overdue", "paid", "upcoming", "due"]
+
+
+class LiabilityInteraction(ApiModel):
+    """Versioned snapshot of account balances, per-currency position, or obligations."""
+
+    type: Literal["liability"] = "liability"
+    version: Literal[1] = 1
+    id: str
+    kind: Literal["account_balance", "account_position", "next_due", "bill_saved", "plan_saved"]
+    language: AssistantLanguage
+    accounts: list[AccountBalanceView] = Field(default_factory=list, max_length=10)
+    positions: list[LiabilityPosition] = Field(default_factory=list, max_length=10)
+    obligations: list[LiabilityDue] = Field(default_factory=list, max_length=10)
+    has_more: bool = False
+    account_href: str = Field(pattern=r"^/accounts(?:\?account=[0-9a-f-]{36})?$")
+
+
 class TransactionListInteraction(ApiModel):
     type: Literal["transaction_list"] = "transaction_list"
     id: str
@@ -146,6 +193,7 @@ Interaction = Annotated[
     | TransactionsSavedInteraction
     | SummaryInteraction
     | ReportInteraction
+    | LiabilityInteraction
     | TransactionListInteraction
     | SuggestionsInteraction,
     Field(discriminator="type"),

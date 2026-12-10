@@ -22,7 +22,7 @@ from finance_core.cache.redis import RedisClient
 from finance_core.clock import Clock
 from finance_core.config import Settings
 from finance_core.llm.base import LLMClient
-from finance_core.users.context import UserContext
+from finance_core.users.context import AssistantLanguage, UserContext
 
 
 class HistoryEntry(TypedDict):
@@ -57,6 +57,10 @@ class FinanceState(TypedDict, total=False):
     pending: dict[str, Any] | None  # interaction payload the user must answer
     rounds: int  # clarification rounds so far (bounded)
     notice: str | None  # e.g. "That doesn't look like an amount."
+    # Liability lookups and obligations use the same persisted clarification interrupt.
+    liability_read: dict[str, Any] | None
+    liability_draft: dict[str, Any] | None
+    liability_reply: dict[str, Any] | None
     # insights / search
     period: dict[str, Any] | None
     search: dict[str, Any] | None
@@ -90,6 +94,7 @@ class TurnContext:
     locale: str
     today: date
     request_id: str | None = None
+    assistant_language: AssistantLanguage = "english"
 
     @property
     def user(self) -> UserContext:
@@ -98,6 +103,7 @@ class TurnContext:
             base_currency=self.base_currency,
             timezone=self.timezone,
             locale=self.locale,
+            assistant_language=self.assistant_language,
         )
 
 

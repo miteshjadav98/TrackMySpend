@@ -13,6 +13,7 @@ from typing import Any, Literal, Protocol
 
 from finance_core.conversations.service import HistoryItem
 from finance_core.llm.schemas import TurnUnderstanding
+from finance_core.users.context import AssistantLanguage
 
 ReplyKind = Literal["help", "smalltalk", "out_of_scope"]
 
@@ -53,6 +54,7 @@ class UnderstandRequest:
     friends: Sequence[str] = ()  # names of the user's active friends
     history: Sequence[HistoryItem] = ()
     pending: PendingQuestion | None = None
+    assistant_language: AssistantLanguage = "english"
 
 
 @dataclass(frozen=True, slots=True)

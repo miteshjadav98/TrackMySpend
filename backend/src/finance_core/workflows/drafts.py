@@ -99,6 +99,8 @@ class TransactionDraft(BaseModel):
     to_account_id: str | None = None
     to_account_name: str | None = None
     to_account_new: bool = False
+    liability_kind: Literal["card_payment", "borrowing", "repayment"] | None = None
+    liability_confirmed: bool = False
     # A shared expense: the friends it is split with (never the user), how, and the user's own
     # amount when the split is exact. Empty `people` means the expense is not shared.
     people: list[DraftPerson] = []

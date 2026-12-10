@@ -58,6 +58,7 @@ export const keys = {
 /** Anything that changes money: refresh every view that shows totals or rows. */
 export function invalidateLedger(client: QueryClient): Promise<unknown> {
   return Promise.all([
+    client.invalidateQueries({ queryKey: ["accounts"] }),
     client.invalidateQueries({ queryKey: ["summary"] }),
     client.invalidateQueries({ queryKey: ["reports"] }),
     client.invalidateQueries({ queryKey: ["transactions"] }),
@@ -130,6 +131,9 @@ export function useCategories() {
 }
 
 /** The user's accounts, active first: only active ones unless `includeArchived` is set. */
+export const creditCardBillsKey = ["accounts", "credit-card-bills"] as const;
+export const accountOverviewKey = ["accounts", "overview"] as const;
+
 export function useAccounts(includeArchived = false) {
   return useQuery({
     queryKey: keys.accounts(includeArchived),
@@ -283,6 +287,7 @@ export function useFriendInvites() {
 /** After any friend or invite change: both lists can move (accepting adds a friend). */
 export function invalidateFriends(client: QueryClient): Promise<unknown> {
   return Promise.all([
+    client.invalidateQueries({ queryKey: ["accounts"] }),
     client.invalidateQueries({ queryKey: keys.friends }),
     client.invalidateQueries({ queryKey: keys.friendInvites }),
   ]);

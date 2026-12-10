@@ -1,8 +1,11 @@
 from finance_api.routes import (
     accounts,
     auth,
+    bill_payments,
     categories,
     conversations,
+    credit_card_bills,
+    debt_plans,
     friends,
     health,
     imports,
@@ -13,6 +16,7 @@ from finance_api.routes import (
     settlements,
     shared_expenses,
     transactions,
+    voice,
 )
 
 ROUTERS = (
@@ -21,6 +25,9 @@ ROUTERS = (
     profile.router,
     categories.router,
     accounts.router,
+    credit_card_bills.router,
+    bill_payments.router,
+    debt_plans.router,
     friends.router,
     settlements.router,
     shared_expenses.router,
@@ -30,6 +37,7 @@ ROUTERS = (
     transactions.router,
     reports.router,
     conversations.router,
+    voice.router,
 )
 
 __all__ = ["ROUTERS"]

@@ -156,7 +156,10 @@ export function ClarificationCard({
           ) : null}
 
           {interaction.inputKind === "date" ? (
-            <DateInput max={interaction.maxDate ?? todayISO()} onSubmit={(value, label) => submit(value, label)} />
+            <DateInput
+              max={interaction.maxDate ?? (interaction.field === "due_date" ? undefined : todayISO())}
+              onSubmit={(value, label) => submit(value, label)}
+            />
           ) : null}
 
           {interaction.inputKind === "text" || (interaction.allowCustomInput && interaction.inputKind === "single_select") ? (
@@ -246,17 +249,18 @@ function AmountInput({
   );
 }
 
-function DateInput({ max, onSubmit }: { max: string; onSubmit: (value: string, label: string) => void }) {
-  const [value, setValue] = useState(max);
+function DateInput({ max, onSubmit }: { max?: string; onSubmit: (value: string, label: string) => void }) {
+  const today = max ?? todayISO();
+  const [value, setValue] = useState(today);
   const yesterday = (() => {
-    const date = new Date(`${max}T00:00:00`);
+    const date = new Date(`${today}T00:00:00`);
     date.setDate(date.getDate() - 1);
     const offset = date.getTimezoneOffset() * 60_000;
     return new Date(date.getTime() - offset).toISOString().slice(0, 10);
   })();
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <Button variant="chip" size="sm" onClick={() => onSubmit(max, "Today")}>
+      <Button variant="chip" size="sm" onClick={() => onSubmit(today, "Today")}>
         Today
       </Button>
       <Button variant="chip" size="sm" onClick={() => onSubmit(yesterday, "Yesterday")}>

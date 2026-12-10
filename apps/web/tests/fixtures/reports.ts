@@ -4,7 +4,7 @@ import type { CurrencyReport, MeView, MoneyAmount, ReportOverview } from "@money
 
 const profile: MeView = {
   user: { id: "01940000-0000-7000-8000-000000000001", email: "reports@example.test", displayName: "Report tester", createdAt: "2026-11-01T00:00:00Z" },
-  profile: { baseCurrency: "INR", timezone: "Asia/Kolkata", locale: "en-IN" },
+  profile: { baseCurrency: "INR", timezone: "Asia/Kolkata", locale: "en-IN", assistantLanguage: "english" },
 };
 
 export function money(currency: string, amountMinor: number, formatted: string): MoneyAmount {
@@ -41,6 +41,7 @@ export async function mockApp(page: Page, getReport: () => ReportOverview = over
     const path = new URL(route.request().url()).pathname;
     const bodies: Record<string, unknown> = {
       "/api/v1/me": profile,
+      "/api/v1/voice/config": { enabled: false },
       "/api/v1/conversations": { items: [], nextCursor: null },
       "/api/v1/notices": { items: [], unreadCount: 0 },
       "/api/v1/transactions": { items: [], nextCursor: null },

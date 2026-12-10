@@ -254,6 +254,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/accounts/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Overview */
+        get: operations["overview_api_v1_accounts_overview_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/accounts/{account_id}/ledger": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Ledger */
+        get: operations["ledger_api_v1_accounts__account_id__ledger_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/accounts/{account_id}": {
         parameters: {
             query?: never;
@@ -269,6 +303,114 @@ export interface paths {
         head?: never;
         /** Update Account */
         patch: operations["update_account_api_v1_accounts__account_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/credit-card-bills": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Bills */
+        get: operations["list_bills_api_v1_credit_card_bills_get"];
+        put?: never;
+        /** Create Bill */
+        post: operations["create_bill_api_v1_credit_card_bills_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/credit-card-bills/{bill_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Update Bill */
+        put: operations["update_bill_api_v1_credit_card_bills__bill_id__put"];
+        post?: never;
+        /** Delete Bill */
+        delete: operations["delete_bill_api_v1_credit_card_bills__bill_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/credit-card-bills/{bill_id}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Restore Bill */
+        post: operations["restore_bill_api_v1_credit_card_bills__bill_id__restore_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/credit-card-bills/payments/{transaction_id}/allocations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Payment Allocations */
+        get: operations["get_payment_allocations_api_v1_credit_card_bills_payments__transaction_id__allocations_get"];
+        /** Replace Payment Allocations */
+        put: operations["replace_payment_allocations_api_v1_credit_card_bills_payments__transaction_id__allocations_put"];
+        post?: never;
+        /** Reset Payment Allocations */
+        delete: operations["reset_payment_allocations_api_v1_credit_card_bills_payments__transaction_id__allocations_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/debt-plans/{account_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Overview */
+        get: operations["overview_api_v1_debt_plans__account_id__get"];
+        /** Replace */
+        put: operations["replace_api_v1_debt_plans__account_id__put"];
+        post?: never;
+        /** Delete */
+        delete: operations["delete_api_v1_debt_plans__account_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/debt-plans/{account_id}/due": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Move Due */
+        post: operations["move_due_api_v1_debt_plans__account_id__due_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/friends": {
@@ -834,10 +976,80 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/voice/config": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Voice Config */
+        get: operations["voice_config_api_v1_voice_config_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/voice/transcriptions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Transcribe */
+        post: operations["transcribe_api_v1_voice_transcriptions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** AccountBalanceView */
+        AccountBalanceView: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "bank" | "credit_card" | "wallet" | "cash" | "other" | "loan";
+            /** Currency */
+            currency: string;
+            /** Isarchived */
+            isArchived: boolean;
+            /**
+             * Createdat
+             * Format: date-time
+             */
+            createdAt: string;
+            /**
+             * Updatedat
+             * Format: date-time
+             */
+            updatedAt: string;
+            balanceAnchor: components["schemas"]["BalanceAnchor"] | null;
+            balance: components["schemas"]["MoneyAmount"] | null;
+            /**
+             * Balancestate
+             * @enum {string}
+             */
+            balanceState: "held" | "owed" | "overdraft" | "credit" | "missing_anchor" | "currency_mismatch";
+        };
         /**
          * AccountCreate
          * @description A new account. Without a currency it takes the user's base currency.
@@ -849,9 +1061,31 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "bank" | "credit_card" | "wallet" | "cash" | "other";
+            kind: "bank" | "credit_card" | "wallet" | "cash" | "other" | "loan";
             /** Currency */
             currency?: string | null;
+            balanceAnchor?: components["schemas"]["BalanceAnchor"] | null;
+        };
+        /**
+         * AccountObligations
+         * @description Unpaid card bills and loan installments for the active accounts.
+         */
+        AccountObligations: {
+            /** Cardbills */
+            cardBills: components["schemas"]["CreditCardBillView"][];
+            /** Loanplans */
+            loanPlans: components["schemas"]["DebtPlanView"][];
+        };
+        /**
+         * AccountOverview
+         * @description Account position and upcoming or overdue obligations.
+         */
+        AccountOverview: {
+            /** Accounts */
+            accounts: components["schemas"]["AccountBalanceView"][];
+            /** Positions */
+            positions: components["schemas"]["CurrencyPosition"][];
+            obligations: components["schemas"]["AccountObligations"];
         };
         /**
          * AccountRef
@@ -869,11 +1103,14 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "bank" | "credit_card" | "wallet" | "cash" | "other";
+            kind: "bank" | "credit_card" | "wallet" | "cash" | "other" | "loan";
         };
         /**
          * AccountUpdate
-         * @description Partial update: a field left out (or null) stays as it is.
+         * @description Omitted fields retain their values. An explicit null balanceAnchor clears the anchor.
+         *
+         *     Setting or clearing balanceAnchor requires the account's last observed updatedAt in
+         *     expectedUpdatedAt.
          *
          *     There is no `currency`: an account's currency is fixed when it is created, so sending
          *     one is rejected like any other unknown field.
@@ -882,41 +1119,52 @@ export interface components {
             /** Name */
             name?: string | null;
             /** Kind */
-            kind?: ("bank" | "credit_card" | "wallet" | "cash" | "other") | null;
+            kind?: ("bank" | "credit_card" | "wallet" | "cash" | "other" | "loan") | null;
             /** Isarchived */
             isArchived?: boolean | null;
+            balanceAnchor?: components["schemas"]["BalanceAnchor"] | null;
+            /** Expectedupdatedat */
+            expectedUpdatedAt?: string | null;
         };
         /**
-         * AccountView
-         * @description An account as clients see it. An archived account stays on past transactions.
+         * BalanceAnchor
+         * @description Start-of-day balance in account currency minor units. Negative means overdraft or credit.
          */
-        AccountView: {
+        BalanceAnchor: {
             /**
-             * Id
-             * Format: uuid
+             * Asof
+             * Format: date
              */
-            id: string;
-            /** Name */
-            name: string;
+            asOf: string;
+            /** Amountminor */
+            amountMinor: number;
+        };
+        /** BalanceLedger */
+        BalanceLedger: {
+            /** Items */
+            items: components["schemas"]["BalanceMovement"][];
+            /** Nextoffset */
+            nextOffset: number | null;
+        };
+        /** BalanceMovement */
+        BalanceMovement: {
             /**
-             * Kind
+             * Sourcekind
              * @enum {string}
              */
-            kind: "bank" | "credit_card" | "wallet" | "cash" | "other";
-            /** Currency */
-            currency: string;
-            /** Isarchived */
-            isArchived: boolean;
+            sourceKind: "transaction" | "shared_expense" | "settlement";
             /**
-             * Createdat
-             * Format: date-time
+             * Sourceid
+             * Format: uuid
              */
-            createdAt: string;
+            sourceId: string;
             /**
-             * Updatedat
-             * Format: date-time
+             * Occurredon
+             * Format: date
              */
-            updatedAt: string;
+            occurredOn: string;
+            cashEffect: components["schemas"]["MoneyAmount"];
+            balanceAfter: components["schemas"]["MoneyAmount"] | null;
         };
         /**
          * BalanceView
@@ -1037,7 +1285,7 @@ export interface components {
              * Field
              * @enum {string}
              */
-            field: "type" | "amount" | "currency" | "category" | "date" | "description" | "payment_method" | "account" | "to_account" | "friend" | "payer" | "split";
+            field: "type" | "amount" | "currency" | "category" | "date" | "description" | "payment_method" | "account" | "to_account" | "friend" | "payer" | "split" | "statement_period_start" | "statement_period_end" | "statement_date" | "due_date" | "lender" | "cadence" | "bill" | "minimum_due";
             /**
              * Inputkind
              * @enum {string}
@@ -1141,7 +1389,7 @@ export interface components {
              * Reason
              * @enum {string}
              */
-            reason: "amount_unverified" | "possible_duplicate" | "bulk_save";
+            reason: "amount_unverified" | "possible_duplicate" | "bulk_save" | "liability_write" | "liability_transfer";
             /**
              * Confirmlabel
              * @default Save
@@ -1216,6 +1464,118 @@ export interface components {
              */
             lastMessageAt: string;
         };
+        /** CreditCardBillCreate */
+        CreditCardBillCreate: {
+            /**
+             * Periodstart
+             * Format: date
+             */
+            periodStart: string;
+            /**
+             * Periodend
+             * Format: date
+             */
+            periodEnd: string;
+            /**
+             * Statementdate
+             * Format: date
+             */
+            statementDate: string;
+            /**
+             * Duedate
+             * Format: date
+             */
+            dueDate: string;
+            /** Totaldue */
+            totalDue: number | string;
+            /** Minimumdue */
+            minimumDue?: number | string | null;
+            /**
+             * Accountid
+             * Format: uuid
+             */
+            accountId: string;
+        };
+        /** CreditCardBillUpdate */
+        CreditCardBillUpdate: {
+            /**
+             * Periodstart
+             * Format: date
+             */
+            periodStart: string;
+            /**
+             * Periodend
+             * Format: date
+             */
+            periodEnd: string;
+            /**
+             * Statementdate
+             * Format: date
+             */
+            statementDate: string;
+            /**
+             * Duedate
+             * Format: date
+             */
+            dueDate: string;
+            /** Totaldue */
+            totalDue: number | string;
+            /** Minimumdue */
+            minimumDue?: number | string | null;
+        };
+        /** CreditCardBillView */
+        CreditCardBillView: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Accountid
+             * Format: uuid
+             */
+            accountId: string;
+            /**
+             * Periodstart
+             * Format: date
+             */
+            periodStart: string;
+            /**
+             * Periodend
+             * Format: date
+             */
+            periodEnd: string;
+            /**
+             * Statementdate
+             * Format: date
+             */
+            statementDate: string;
+            /**
+             * Duedate
+             * Format: date
+             */
+            dueDate: string;
+            totalDue: components["schemas"]["MoneyAmount"];
+            minimumDue: components["schemas"]["MoneyAmount"] | null;
+            paidAmount: components["schemas"]["MoneyAmount"];
+            remainingDue: components["schemas"]["MoneyAmount"];
+            minimumRemaining: components["schemas"]["MoneyAmount"] | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "open" | "partially_paid" | "paid" | "overdue";
+        };
+        /** CurrencyPosition */
+        CurrencyPosition: {
+            /** Currency */
+            currency: string;
+            assets: components["schemas"]["MoneyAmount"];
+            liabilities: components["schemas"]["MoneyAmount"];
+            net: components["schemas"]["MoneyAmount"];
+            /** Excludedaccounts */
+            excludedAccounts: components["schemas"]["AccountRef"][];
+        };
         /** CurrencyReport */
         CurrencyReport: {
             /** Currency */
@@ -1247,6 +1607,76 @@ export interface components {
             expenseByCategory: components["schemas"]["CategoryTotal"][];
             /** Incomebycategory */
             incomeByCategory: components["schemas"]["CategoryTotal"][];
+        };
+        /**
+         * DebtDueAction
+         * @description Advance or skip the specific due date the user reviewed.
+         */
+        DebtDueAction: {
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "advance" | "skip";
+            /**
+             * Expectednextduedate
+             * Format: date
+             */
+            expectedNextDueDate: string;
+        };
+        /**
+         * DebtPlanInput
+         * @description The complete editable details of a debt plan.
+         */
+        DebtPlanInput: {
+            /** Lender */
+            lender: string;
+            /** Installment */
+            installment?: number | string | null;
+            /**
+             * Cadence
+             * @enum {string}
+             */
+            cadence: "weekly" | "fortnightly" | "monthly" | "quarterly" | "yearly";
+            /**
+             * Nextduedate
+             * Format: date
+             */
+            nextDueDate: string;
+            /** Note */
+            note?: string | null;
+        };
+        /**
+         * DebtPlanView
+         * @description A loan reminder and the latest recorded repayment progress.
+         */
+        DebtPlanView: {
+            /**
+             * Accountid
+             * Format: uuid
+             */
+            accountId: string;
+            /** Lender */
+            lender: string;
+            installment: components["schemas"]["MoneyAmount"] | null;
+            /**
+             * Cadence
+             * @enum {string}
+             */
+            cadence: "weekly" | "fortnightly" | "monthly" | "quarterly" | "yearly";
+            /**
+             * Nextduedate
+             * Format: date
+             */
+            nextDueDate: string;
+            /** Note */
+            note: string | null;
+            /**
+             * Duestate
+             * @enum {string}
+             */
+            dueState: "upcoming" | "due" | "overdue" | "paid";
+            paidThisCycle: components["schemas"]["MoneyAmount"];
         };
         /**
          * DraftPreview
@@ -1524,6 +1954,111 @@ export interface components {
             /** Email */
             email: string;
         };
+        /**
+         * LiabilityDue
+         * @description A card bill's remaining due or a loan's scheduled installment and recorded progress.
+         */
+        LiabilityDue: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            account: components["schemas"]["AccountRef"];
+            /**
+             * Dueon
+             * Format: date
+             */
+            dueOn: string;
+            amount: components["schemas"]["MoneyAmount"] | null;
+            paid: components["schemas"]["MoneyAmount"];
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "open" | "partially_paid" | "overdue" | "paid" | "upcoming" | "due";
+        };
+        /**
+         * LiabilityInteraction
+         * @description Versioned snapshot of account balances, per-currency position, or obligations.
+         */
+        LiabilityInteraction: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "liability";
+            /**
+             * Version
+             * @default 1
+             * @constant
+             */
+            version: 1;
+            /** Id */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "account_balance" | "account_position" | "next_due" | "bill_saved" | "plan_saved";
+            /**
+             * Language
+             * @enum {string}
+             */
+            language: "english" | "hinglish" | "gujarati";
+            /** Accounts */
+            accounts: components["schemas"]["AccountBalanceView"][];
+            /** Positions */
+            positions: components["schemas"]["LiabilityPosition"][];
+            /** Obligations */
+            obligations: components["schemas"]["LiabilityDue"][];
+            /**
+             * Hasmore
+             * @default false
+             */
+            hasMore: boolean;
+            /** Accounthref */
+            accountHref: string;
+        };
+        /**
+         * LiabilityPosition
+         * @description Known balances from one currency, or empty totals when all accounts are unknown.
+         */
+        LiabilityPosition: {
+            /** Currency */
+            currency: string;
+            assets: components["schemas"]["MoneyAmount"] | null;
+            liabilities: components["schemas"]["MoneyAmount"] | null;
+            net: components["schemas"]["MoneyAmount"] | null;
+            /** Excludedaccounts */
+            excludedAccounts: components["schemas"]["AccountRef"][];
+        };
+        /**
+         * LoanPlanOverview
+         * @description The optional plan and recent repayments for a loan.
+         */
+        LoanPlanOverview: {
+            plan: components["schemas"]["DebtPlanView"] | null;
+            /** Recentrepayments */
+            recentRepayments: components["schemas"]["LoanRepayment"][];
+        };
+        /**
+         * LoanRepayment
+         * @description A transfer received into the loan account.
+         */
+        LoanRepayment: {
+            /**
+             * Transactionid
+             * Format: uuid
+             */
+            transactionId: string;
+            /**
+             * Occurredon
+             * Format: date
+             */
+            occurredOn: string;
+            amount: components["schemas"]["MoneyAmount"];
+        };
         /** LoginRequest */
         LoginRequest: {
             /**
@@ -1641,7 +2176,7 @@ export interface components {
             /** Content */
             content: string;
             /** Ui */
-            ui: (components["schemas"]["ClarificationInteraction"] | components["schemas"]["ConfirmationInteraction"] | components["schemas"]["TransactionsSavedInteraction"] | components["schemas"]["SummaryInteraction"] | components["schemas"]["ReportInteraction"] | components["schemas"]["TransactionListInteraction"] | components["schemas"]["SuggestionsInteraction"])[];
+            ui: (components["schemas"]["ClarificationInteraction"] | components["schemas"]["ConfirmationInteraction"] | components["schemas"]["TransactionsSavedInteraction"] | components["schemas"]["SummaryInteraction"] | components["schemas"]["ReportInteraction"] | components["schemas"]["LiabilityInteraction"] | components["schemas"]["TransactionListInteraction"] | components["schemas"]["SuggestionsInteraction"])[];
             /**
              * Status
              * @enum {string}
@@ -1800,6 +2335,35 @@ export interface components {
             /** Message */
             message: string;
         };
+        /**
+         * PaymentAllocation
+         * @description An exact payment contribution to one bill.
+         */
+        PaymentAllocation: {
+            /**
+             * Billid
+             * Format: uuid
+             */
+            billId: string;
+            /** Amountminor */
+            amountMinor: number;
+        };
+        /**
+         * PaymentAllocationRequest
+         * @description The complete desired allocation of a transfer, with the remainder unallocated.
+         */
+        PaymentAllocationRequest: {
+            /** Allocations */
+            allocations: components["schemas"]["PaymentAllocation"][];
+        };
+        /**
+         * PaymentAllocationView
+         * @description The repayment's allocation as computed from the current ledger.
+         */
+        PaymentAllocationView: {
+            /** Allocations */
+            allocations: components["schemas"]["PaymentAllocation"][];
+        };
         /** PeriodView */
         PeriodView: {
             /**
@@ -1899,6 +2463,8 @@ export interface components {
             timezone?: string | null;
             /** Locale */
             locale?: string | null;
+            /** Assistantlanguage */
+            assistantLanguage?: ("english" | "hinglish" | "gujarati") | null;
         };
         /** ProfileView */
         ProfileView: {
@@ -1908,6 +2474,12 @@ export interface components {
             timezone: string;
             /** Locale */
             locale: string;
+            /**
+             * Assistantlanguage
+             * @default english
+             * @enum {string}
+             */
+            assistantLanguage: "english" | "hinglish" | "gujarati";
         };
         /** RegisterRequest */
         RegisterRequest: {
@@ -2659,6 +3231,31 @@ export interface components {
             /** Context */
             ctx?: Record<string, never>;
         };
+        /**
+         * VoiceConfig
+         * @description Whether the authenticated chat should offer voice input.
+         */
+        VoiceConfig: {
+            /** Enabled */
+            enabled: boolean;
+        };
+        /**
+         * VoiceTranscription
+         * @description Editable text and bounded metadata for a single recording.
+         */
+        VoiceTranscription: {
+            /** Transcript */
+            transcript: string;
+            /**
+             * Language
+             * @enum {string}
+             */
+            language: "en-IN" | "hi-IN" | "gu-IN";
+            /** Durationms */
+            durationMs: number;
+            /** Requestid */
+            requestId: string;
+        };
         /** InteractionEvent */
         InteractionEvent: {
             /**
@@ -2667,7 +3264,7 @@ export interface components {
              */
             type: "interaction";
             /** Interaction */
-            interaction: components["schemas"]["ClarificationInteraction"] | components["schemas"]["ConfirmationInteraction"] | components["schemas"]["TransactionsSavedInteraction"] | components["schemas"]["SummaryInteraction"] | components["schemas"]["ReportInteraction"] | components["schemas"]["TransactionListInteraction"] | components["schemas"]["SuggestionsInteraction"];
+            interaction: components["schemas"]["ClarificationInteraction"] | components["schemas"]["ConfirmationInteraction"] | components["schemas"]["TransactionsSavedInteraction"] | components["schemas"]["SummaryInteraction"] | components["schemas"]["ReportInteraction"] | components["schemas"]["LiabilityInteraction"] | components["schemas"]["TransactionListInteraction"] | components["schemas"]["SuggestionsInteraction"];
         };
         /** StatusEvent */
         StatusEvent: {
@@ -3120,7 +3717,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["AccountView"][];
+                    "application/json": components["schemas"]["AccountBalanceView"][];
                 };
             };
             /** @description Validation Error */
@@ -3153,7 +3750,61 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["AccountView"];
+                    "application/json": components["schemas"]["AccountBalanceView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    overview_api_v1_accounts_overview_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountOverview"];
+                };
+            };
+        };
+    };
+    ledger_api_v1_accounts__account_id__ledger_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path: {
+                account_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BalanceLedger"];
                 };
             };
             /** @description Validation Error */
@@ -3188,7 +3839,391 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["AccountView"];
+                    "application/json": components["schemas"]["AccountBalanceView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_bills_api_v1_credit_card_bills_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreditCardBillView"][];
+                };
+            };
+        };
+    };
+    create_bill_api_v1_credit_card_bills_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "idempotency-key"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreditCardBillCreate"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreditCardBillView"];
+                };
+            };
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreditCardBillView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_bill_api_v1_credit_card_bills__bill_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                bill_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreditCardBillUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreditCardBillView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_bill_api_v1_credit_card_bills__bill_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                bill_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    restore_bill_api_v1_credit_card_bills__bill_id__restore_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                bill_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreditCardBillView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_payment_allocations_api_v1_credit_card_bills_payments__transaction_id__allocations_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                transaction_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaymentAllocationView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    replace_payment_allocations_api_v1_credit_card_bills_payments__transaction_id__allocations_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                transaction_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PaymentAllocationRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaymentAllocationView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reset_payment_allocations_api_v1_credit_card_bills_payments__transaction_id__allocations_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                transaction_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    overview_api_v1_debt_plans__account_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                account_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LoanPlanOverview"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    replace_api_v1_debt_plans__account_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                account_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DebtPlanInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LoanPlanOverview"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_api_v1_debt_plans__account_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                account_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    move_due_api_v1_debt_plans__account_id__due_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                account_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DebtDueAction"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LoanPlanOverview"];
                 };
             };
             /** @description Validation Error */
@@ -4813,6 +5848,55 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    voice_config_api_v1_voice_config_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VoiceConfig"];
+                };
+            };
+        };
+    };
+    transcribe_api_v1_voice_transcriptions_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /** Format: binary */
+                    audio: string;
+                    /** @enum {string} */
+                    language: "english" | "hinglish" | "gujarati";
+                };
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VoiceTranscription"];
                 };
             };
         };

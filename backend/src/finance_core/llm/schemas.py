@@ -11,7 +11,19 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from finance_core.accounts.debt_schemas import DebtCadence
 from finance_core.dates import PeriodKind
+
+LiabilityIntent = Literal[
+    "account_balance",
+    "account_position",
+    "next_due",
+    "record_card_bill",
+    "update_card_bill",
+    "record_debt_plan",
+    "liability_transfer",
+]
+LiabilityTransfer = Literal["card_payment", "borrowing", "repayment"]
 
 Intent = Literal[
     "record_transactions",
@@ -20,6 +32,7 @@ Intent = Literal[
     "search_transactions",
     "record_settlement",
     "balance_question",
+    LiabilityIntent,
     "help",
     "smalltalk",
     "out_of_scope",
@@ -128,6 +141,37 @@ class BalanceSpec(_Lenient):
     )
 
 
+class LiabilitySpec(_Lenient):
+    """User-stated inputs for account, bill, and loan operations."""
+
+    account: str | None = Field(default=None, description="The account the user named")
+    asset_account: str | None = Field(
+        default=None, description="The account funding a payment or receiving a borrowing"
+    )
+    account_kind: Literal["credit_card", "loan"] | None = None
+    currency: str | None = Field(default=None, description="ISO code only when explicitly stated")
+    amount: str | None = Field(
+        default=None, description="Stated full bill amount, scheduled installment, or transfer"
+    )
+    minimum_due: str | None = Field(default=None, description="Stated minimum card payment")
+    minimum_currency: str | None = Field(
+        default=None, description="Currency of the minimum payment if stated"
+    )
+    period_start: str | None = None
+    period_end: str | None = None
+    target_statement_date: str | None = Field(
+        default=None, description="Statement date identifying the bill to update"
+    )
+    statement_date: str | None = Field(default=None, description="New statement date, as named")
+    due_date: str | None = Field(default=None, description="Bill or installment due date")
+    lender: str | None = None
+    cadence: DebtCadence | None = None
+    note: str | None = None
+    transfer_date: str | None = None
+    transfer_date_text: str | None = None
+    transfer_kind: LiabilityTransfer | None = None
+
+
 class PeriodSpec(_Lenient):
     kind: PeriodKind = "this_month"
     month: str | None = Field(default=None, description="YYYY-MM when kind is 'month'")
@@ -167,4 +211,5 @@ class TurnUnderstanding(_Lenient):
     report: ReportSpec | None = None
     settlement: SettlementSpec | None = None
     balance: BalanceSpec | None = None
+    liability: LiabilitySpec | None = None
     pending_answer: PendingAnswer | None = None

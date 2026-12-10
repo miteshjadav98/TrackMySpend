@@ -254,3 +254,149 @@ docker compose up -d
 uv sync --all-packages
 cd backend; uv run alembic upgrade head
 ```
+
+## Phase 6 (planning started 25 November 2026)
+
+The Phase 5 release candidate remains unchanged on `phase-5/integration` pending owner acceptance.
+Phase 6 planning continues separately on `phase-6/integration`, based on the verified Phase 5
+commit. The draft spec is `.scratch/phase-6/spec.md`; eight ordered tickets live in
+`.scratch/phase-6/issues/`.
+
+The proposed phase adds explicit dated balance anchors, asset/liability cash effects, credit-card
+bills, simple loan due plans, English/Hinglish/Gujarati chat and review-before-send push-to-talk.
+It keeps raw audio out of storage and routes accepted transcripts through the existing text
+workflow. Implementation has not started; the draft assumptions and product boundaries still need
+owner review.
+
+### Ticket 01 implementation — 25 November 2026
+
+The owner approved the Phase 6 draft. The local ticket branch is
+`phase-6/t01-balances`. Migration `0018` adds loan accounts and optional signed, start-of-day
+anchors. The accounts API returns signed balances, a per-currency overview of active accounts,
+and paginated movements from each anchor. Each response uses one Postgres snapshot.
+
+An account with a foreign-currency movement since its anchor appears under excluded accounts
+with reason `currency_mismatch`. Its ledger shows that movement in the original currency.
+Anchor corrections and clears take the previously observed `updatedAt` as `expectedUpdatedAt`.
+Two clients editing the same anchor receive a conflict on the stale write.
+
+The account-kind guard covers anchored accounts. Tickets 03 and 04 must extend it to
+unanchored accounts that have a bill or debt plan when those records are introduced.
+
+Verification on the ticket branch: 801 backend tests passed on an isolated Postgres database
+and Redis DB 6. The two opt-in live Gemini evaluations skipped. Ruff, strict mypy, import
+boundaries, web typecheck and lint passed. OpenAPI and TypeScript contracts regenerated.
+Alembic reported a single head at `0018` and no schema drift.
+
+### Ticket 02 implementation — 28 November 2026
+
+Ticket 01 is integrated in `b8a7e6f`. The authenticated Accounts page is complete on
+`phase-6/t02-accounts-page`. It groups known assets, liabilities and net position by currency
+and names accounts excluded from each total. Account details show the saved opening balance
+and paginated movements with links to ordinary transactions and shared expenses. Users can
+review a signed opening balance before saving it, and stale edits prompt them to reopen the
+editor. Settings remains the entry point for account management.
+
+20 focused API tests passed, including before-and-after audit assertions for anchor changes.
+All 30 browser tests passed in Chrome, along with web typecheck and lint. The webpack production
+build passed. Turbopack could not bind its CSS worker port in the local environment.
+
+Ticket 02 merged into `phase-6/integration` at `ef02393` and was pushed to GitHub.
+
+### Ticket 03 started — 28 November 2026
+
+Phase 5 merged to `main` at `771bca8` in [PR #16](https://github.com/miteshjadav98/TrackMySpend/pull/16).
+The API, web and both container builds passed before and after the merge.
+
+The first credit-card bill slice is on `phase-6/t03-credit-card-bills`. Migration `0019` stores
+statement obligations. Users can record and list their own bills, with exact amounts, date and
+overlap validation, retry protection and audit records. Recording a bill leaves the card balance
+unchanged. [Ticket 03](../.scratch/phase-6/issues/03-credit-card-bills.md) tracks the remaining work.
+
+The first slice passed 808 backend tests with two opt-in live LLM tests skipped. Python and web
+static checks passed, contracts were regenerated, and Alembic found one head at `0019` with no drift.
+
+### Ticket 03 implementation verified — 30 November 2026
+
+Bill edits, deletion and restoration are implemented and audited. Existing card-payment transfers
+allocate in due-date order to statements already issued on the transfer date. Explicit corrections
+can be reviewed, replaced and reset through the API. The Accounts page shows upcoming and overdue
+bills, exact payment progress, and bill management on each card.
+
+The full backend suite passed 817 tests with two opt-in live Gemini tests skipped. The focused
+bill suite passed 16 tests and the Chrome browser suite passed 32. Python and web static checks,
+the webpack production build, generated contracts and Alembic drift checks passed. The single
+migration head was `0021`. Ticket 03 merged into local `phase-6/integration` at `753e0ba`.
+
+### Ticket 04 implementation verified — 30 November 2026
+
+An owned loan account can have one debt plan. Loan details show the ledger balance, next due
+date, installment progress and recent repayments. Users can edit or remove the reminder and
+advance or skip the next due date explicitly. Borrowing and repayment still use ordinary
+transfers. The opening-balance editor can reconcile lender statement balances.
+
+The backend suite passed 820 tests with two opt-in live Gemini tests skipped. All 33 Chrome
+browser tests passed. Contracts, Python/web static checks, the webpack production build and
+Alembic drift checks passed. The migration head is `0022`.
+
+Ticket 04 merged into local `phase-6/integration` at `a5cbf4b`.
+
+### Ticket 05 chat localization verified — 30 November 2026
+
+Users can select English, Hinglish or Gujarati independently of number formatting. Migration
+`0023` defaults existing profiles to English. The existing graph uses the preference for status,
+common transaction clarifications and replies. The shared parser recognizes bounded Gujarati,
+Devanagari and Latin amount forms, and the offline path requests clarification for detected
+unsupported fractional expressions and ambiguous dates.
+
+The backend suite passed 832 tests with two opt-in Gemini tests skipped. Chrome passed all
+34 browser tests. Web static checks, the webpack production build and migration drift checks
+passed. Five 30-case live multilingual runs passed all 150 combined cases, including all
+95 exact-money cases. The raw provider scored 114/150, with rules fallback on 18 calls.
+The English live regression passed 59/60, including all eight report cases. The final
+translation pass covers account and split questions, shared-expense receipts, friend balances
+and settlements. All 77 focused chat integration tests passed after that pass. Full bill
+and loan chat intent coverage is tracked in Ticket 07.
+
+## Phase 6 integration and final verification — 1 December 2026
+
+Tickets 05, 06, and 07 were merged locally into `phase-6/integration` as
+`be9f947`, `9fb72d9`, and `85739cc`. The completed mic/frequency UI is in
+`f4ce02e` and liability chat is in `776d275`, authored by Mitesh Jadav with the
+requested email. Ticket 08 proceeds on `phase-6/t08-docs-verification`.
+
+The owner preview at http://localhost:3000 uses the existing
+`moneymoney_phase6_local` database and Redis index 12. The API on port 8000 now
+uses `LLM_PROVIDER=gemini`, `VOICE_ENABLED=true`, and the existing Google project.
+The exact last-month spending question was classified by Gemini as
+`spending_summary` with `last_month` without fallback. Earlier preview chat turns
+used the offline parser. Speech transcription was already live.
+
+Owner acceptance can cover a known and unknown account balance, a reviewed bill
+and loan plan, confirmed repayment, a report by explicit month/currency, and voice
+record/stop/review/edit/send/cancel. Repeat at desktop and mobile widths, in light
+and dark themes, and using keyboard controls. New expenses dated yesterday may
+belong to the prior month at the December boundary.
+
+The final report is `docs/phase-6-report.md`. It records local checks, repeated
+live text evaluation, the 100,000-movement benchmark, review findings, and remaining
+release gates. The consented voice accuracy corpus, hosted CI, and owner acceptance
+remain pending. Main remains at the accepted Phase 5 release.
+
+Docker cleanup removed the superseded Ticket 06 API/web images and cleared unused
+build cache. Current Ticket 07 images and active Postgres/Redis services remain.
+The local FFmpeg wrapper now uses `moneymoney-api:t07-local`.
+
+Ticket 08 final backend verification passed 936 tests with two opt-in tests
+skipped. The live provider corpus was executed separately. Static checks and
+migration drift passed after the loan-cycle and CORS fixes.
+
+The final API image rebuilt as `moneymoney-api:t08-local` after the review fixes.
+The previous API image was removed and unused build cache cleared again. The
+current web image remains `moneymoney-web:t07-local`. Both containers required for
+Postgres and Redis are healthy, and the Gemini/voice preview remains live.
+
+Ticket 08's fixes, benchmark runner, raw synthetic evaluation evidence, and final
+report are committed and integrated locally into `phase-6/integration`. The branch
+has not been published during this work. Hosted CI, the consented voice evaluation,
+and owner acceptance remain the release gates before a main-branch merge.

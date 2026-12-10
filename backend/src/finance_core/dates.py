@@ -29,6 +29,9 @@ MONTHS: dict[str, int] = {
 EARLIEST_ALLOWED_DATE = date(1990, 1, 1)
 MAX_RANGE_DAYS = 366 * 5
 
+# "Kal" and its Hindi spelling can mean either yesterday or tomorrow.
+LOCAL_RELATIVE_DAYS = {"aaj": 0, "आज": 0, "આજે": 0, "ગઈકાલે": -1, "ગઇકાલે": -1}
+
 _TODAY_WORDS = {"today", "tonight", "now", "this morning", "this afternoon", "this evening"}
 _YESTERDAY_WORDS = {
     "yesterday", "last night", "yesterday night", "yesterday evening",
@@ -86,6 +89,8 @@ def resolve_date_expression(text: str, today: date, *, day_first: bool = True) -
     if not text:
         return None
     expr = _clean(text)
+    if expr in LOCAL_RELATIVE_DAYS:
+        return today + timedelta(days=LOCAL_RELATIVE_DAYS[expr])
     if expr in _TODAY_WORDS:
         return today
     if expr in _YESTERDAY_WORDS:

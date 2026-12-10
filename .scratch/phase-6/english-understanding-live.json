@@ -1,0 +1,351 @@
+{
+  "recordedAt": "2026-12-01T03:13:43.501557+00:00",
+  "pipeline": "production provider + rules fallback + reconciliation",
+  "promptVersion": "understand_v6",
+  "languagePrompt": null,
+  "model": "gemini-3.5-flash-lite",
+  "thinking": "low",
+  "runs": [
+    {
+      "run": 1,
+      "cases": 60,
+      "correct": 59,
+      "rawCorrect": 36,
+      "fallbackCount": 0,
+      "reportCases": 8,
+      "reportCorrect": 8,
+      "moneyCases": 40,
+      "moneyCorrect": 40,
+      "liabilityWrites": 1,
+      "liabilityWritesCorrect": 1,
+      "p50Ms": 1332.5,
+      "p95Ms": 2023.95,
+      "failures": [
+        {
+          "text": "show my transfers this month",
+          "reportCase": false,
+          "moneyCase": false,
+          "liabilityWrite": false,
+          "rawProblems": [
+            "period missing"
+          ],
+          "degraded": false,
+          "problems": [
+            "period missing"
+          ],
+          "latencyMs": 967
+        }
+      ],
+      "rawFailures": [
+        {
+          "text": "show my spending trend for six months",
+          "reportCase": true,
+          "moneyCase": false,
+          "liabilityWrite": false,
+          "rawProblems": [
+            "period.end None != '2026-10-24'"
+          ],
+          "degraded": false,
+          "problems": [],
+          "latencyMs": 2320
+        },
+        {
+          "text": "USD income chart for the past 3 months",
+          "reportCase": true,
+          "moneyCase": false,
+          "liabilityWrite": false,
+          "rawProblems": [
+            "period.start '2026-08-01T00:00:00Z' != '2026-08-01'",
+            "period.end None != '2026-10-24'",
+            "report missing"
+          ],
+          "degraded": false,
+          "problems": [],
+          "latencyMs": 2020
+        },
+        {
+          "text": "compare my spending last month",
+          "reportCase": true,
+          "moneyCase": false,
+          "liabilityWrite": false,
+          "rawProblems": [
+            "report.kind 'trend' != 'insights'"
+          ],
+          "degraded": false,
+          "problems": [],
+          "latencyMs": 1360
+        },
+        {
+          "text": "show my spending trend from 2026-09-01 to 2026-10-20",
+          "reportCase": true,
+          "moneyCase": false,
+          "liabilityWrite": false,
+          "rawProblems": [
+            "period.end None != '2026-10-20'"
+          ],
+          "degraded": false,
+          "problems": [],
+          "latencyMs": 1397
+        },
+        {
+          "text": "I spent \u20b9350 on dinner yesterday using UPI",
+          "reportCase": false,
+          "moneyCase": true,
+          "liabilityWrite": false,
+          "rawProblems": [
+            "tx0.category None != 'food'",
+            "tx0.date None != '2026-10-23'",
+            "tx0.payment_method None != 'upi'"
+          ],
+          "degraded": false,
+          "problems": [],
+          "latencyMs": 1217
+        },
+        {
+          "text": "Got salary 50k today",
+          "reportCase": false,
+          "moneyCase": true,
+          "liabilityWrite": false,
+          "rawProblems": [
+            "tx0.category None != 'salary'",
+            "tx0.date None != '2026-10-24'"
+          ],
+          "degraded": false,
+          "problems": [],
+          "latencyMs": 1298
+        },
+        {
+          "text": "bought groceries from Blinkit for 845.50 via gpay",
+          "reportCase": false,
+          "moneyCase": true,
+          "liabilityWrite": false,
+          "rawProblems": [
+            "tx0.category None != 'groceries'",
+            "tx0.payment_method None != 'upi'"
+          ],
+          "degraded": false,
+          "problems": [],
+          "latencyMs": 1269
+        },
+        {
+          "text": "what was my biggest expense in september",
+          "reportCase": false,
+          "moneyCase": false,
+          "liabilityWrite": false,
+          "rawProblems": [
+            "search.sort 'recent' != 'largest'"
+          ],
+          "degraded": false,
+          "problems": [],
+          "latencyMs": 1354
+        },
+        {
+          "text": "withdrew 2000 from SBI",
+          "reportCase": false,
+          "moneyCase": true,
+          "liabilityWrite": false,
+          "rawProblems": [
+            "tx0.account None != 'SBI'",
+            "tx0.to_account None != 'Cash'"
+          ],
+          "degraded": false,
+          "problems": [],
+          "latencyMs": 1418
+        },
+        {
+          "text": "sent 3000 from Paytm to HDFC on 20 oct",
+          "reportCase": false,
+          "moneyCase": true,
+          "liabilityWrite": false,
+          "rawProblems": [
+            "tx0.account None != 'Paytm'",
+            "tx0.to_account None != 'HDFC'",
+            "tx0.date None != '2026-10-20'"
+          ],
+          "degraded": false,
+          "problems": [],
+          "latencyMs": 1280
+        },
+        {
+          "text": "moved 800 to Paytm",
+          "reportCase": false,
+          "moneyCase": true,
+          "liabilityWrite": false,
+          "rawProblems": [
+            "tx0.to_account None != 'Paytm'"
+          ],
+          "degraded": false,
+          "problems": [],
+          "latencyMs": 1274
+        },
+        {
+          "text": "show my transfers this month",
+          "reportCase": false,
+          "moneyCase": false,
+          "liabilityWrite": false,
+          "rawProblems": [
+            "period missing"
+          ],
+          "degraded": false,
+          "problems": [
+            "period missing"
+          ],
+          "latencyMs": 967
+        },
+        {
+          "text": "salary 50000 into HDFC",
+          "reportCase": false,
+          "moneyCase": true,
+          "liabilityWrite": false,
+          "rawProblems": [
+            "tx0.category None != 'salary'",
+            "tx0.account None != 'HDFC'"
+          ],
+          "degraded": false,
+          "problems": [],
+          "latencyMs": 1324
+        },
+        {
+          "text": "bought groceries for 1200 using my SBI account yesterday",
+          "reportCase": false,
+          "moneyCase": true,
+          "liabilityWrite": false,
+          "rawProblems": [
+            "2 transactions != 1"
+          ],
+          "degraded": false,
+          "problems": [],
+          "latencyMs": 1319
+        },
+        {
+          "text": "spent 450 on dinner at Dominos from Paytm",
+          "reportCase": false,
+          "moneyCase": true,
+          "liabilityWrite": false,
+          "rawProblems": [
+            "tx0.category None != 'food'",
+            "tx0.account None != 'Paytm'",
+            "tx0.merchant None != 'Dominos'"
+          ],
+          "degraded": false,
+          "problems": [],
+          "latencyMs": 1260
+        },
+        {
+          "text": "paid 250 for a taxi from the office",
+          "reportCase": false,
+          "moneyCase": true,
+          "liabilityWrite": false,
+          "rawProblems": [
+            "tx0.category None != 'transport'"
+          ],
+          "degraded": false,
+          "problems": [],
+          "latencyMs": 1186
+        },
+        {
+          "text": "me, Jaymin and Riya spent 1500 on cab, split it",
+          "reportCase": false,
+          "moneyCase": true,
+          "liabilityWrite": false,
+          "rawProblems": [
+            "2 transactions != 1"
+          ],
+          "degraded": false,
+          "problems": [],
+          "latencyMs": 1254
+        },
+        {
+          "text": "dinner 1000 with Jaymin, I had 400 and he had 600",
+          "reportCase": false,
+          "moneyCase": true,
+          "liabilityWrite": false,
+          "rawProblems": [
+            "2 transactions != 1"
+          ],
+          "degraded": false,
+          "problems": [],
+          "latencyMs": 1555
+        },
+        {
+          "text": "split 1200 for movie tickets with Riya",
+          "reportCase": false,
+          "moneyCase": true,
+          "liabilityWrite": false,
+          "rawProblems": [
+            "2 transactions != 1"
+          ],
+          "degraded": false,
+          "problems": [],
+          "latencyMs": 1146
+        },
+        {
+          "text": "I paid 2400 for the hotel, split equally with Jaymin and Riya yesterday",
+          "reportCase": false,
+          "moneyCase": true,
+          "liabilityWrite": false,
+          "rawProblems": [
+            "2 transactions != 1"
+          ],
+          "degraded": false,
+          "problems": [],
+          "latencyMs": 1341
+        },
+        {
+          "text": "Riya gave me back 1200",
+          "reportCase": false,
+          "moneyCase": true,
+          "liabilityWrite": false,
+          "rawProblems": [
+            "settlement.direction None != 'friend_paid_me'",
+            "settlement.amount None != '1200'"
+          ],
+          "degraded": false,
+          "problems": [],
+          "latencyMs": 1083
+        },
+        {
+          "text": "I paid Riya 300 to settle up",
+          "reportCase": false,
+          "moneyCase": true,
+          "liabilityWrite": false,
+          "rawProblems": [
+            "settlement.direction None != 'i_paid_friend'",
+            "settlement.amount None != '300'"
+          ],
+          "degraded": false,
+          "problems": [],
+          "latencyMs": 1171
+        },
+        {
+          "text": "Jaymin paid me 500 to HDFC",
+          "reportCase": false,
+          "moneyCase": true,
+          "liabilityWrite": false,
+          "rawProblems": [
+            "settlement.direction None != 'friend_paid_me'",
+            "settlement.amount None != '500'",
+            "settlement.account None != 'HDFC'"
+          ],
+          "degraded": false,
+          "problems": [],
+          "latencyMs": 1193
+        },
+        {
+          "text": "Riya sent me 750 yesterday",
+          "reportCase": false,
+          "moneyCase": true,
+          "liabilityWrite": false,
+          "rawProblems": [
+            "settlement.direction None != 'friend_paid_me'",
+            "settlement.amount None != '750'",
+            "settlement.date None != '2026-10-23'"
+          ],
+          "degraded": false,
+          "problems": [],
+          "latencyMs": 1182
+        }
+      ]
+    }
+  ]
+}

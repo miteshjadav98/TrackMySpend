@@ -40,6 +40,7 @@ _CURRENCY_ALIASES: dict[str, str] = {
     "aed": "AED", "dirham": "AED", "dirhams": "AED",
     "sgd": "SGD", "s$": "SGD", "aud": "AUD", "a$": "AUD", "cad": "CAD", "c$": "CAD",
     "jpy": "JPY", "yen": "JPY",
+    "रुपया": "INR", "रुपये": "INR", "रुपए": "INR", "રૂપિયા": "INR", "રૂપિયો": "INR",
 }  # fmt: skip
 
 _MULTIPLIERS: dict[str, Decimal] = {
@@ -48,15 +49,45 @@ _MULTIPLIERS: dict[str, Decimal] = {
     "lakh": Decimal(100_000), "lakhs": Decimal(100_000),
     "cr": Decimal(10_000_000), "crore": Decimal(10_000_000), "crores": Decimal(10_000_000),
     "m": Decimal(1_000_000), "mn": Decimal(1_000_000), "million": Decimal(1_000_000),
+    "sau": Decimal(100), "सौ": Decimal(100), "સો": Decimal(100),
+    "hazar": Decimal(1_000), "hazaar": Decimal(1_000), "हज़ार": Decimal(1_000),
+    "हजार": Decimal(1_000), "હજાર": Decimal(1_000),
+    "लाख": Decimal(100_000), "લાખ": Decimal(100_000),
+    "karod": Decimal(10_000_000), "करोड़": Decimal(10_000_000),
+    "करोड": Decimal(10_000_000), "કરોડ": Decimal(10_000_000),
 }  # fmt: skip
 
+_FRACTIONS = {
+    "aadha": Decimal("0.5"), "आधा": Decimal("0.5"), "અડધો": Decimal("0.5"),
+    "dedh": Decimal("1.5"), "डेढ़": Decimal("1.5"), "ડેઢ": Decimal("1.5"), "દોઢ": Decimal("1.5"),
+    "dhai": Decimal("2.5"), "ढाई": Decimal("2.5"), "અઢી": Decimal("2.5"),
+}  # fmt: skip
+
+
+def _alternatives(words: dict[str, Decimal]) -> str:
+    return "|".join(re.escape(word) for word in sorted(words, key=len, reverse=True))
+
+
 _NUMBER = r"(?:\d{1,3}(?:,\d{2,3})+|\d+)(?:\.\d+)?|\.\d+"
-_MULTIPLIER = r"k|thousand|lacs?|lakhs?|l|crores?|cr|million|mn|m"
+_MULTIPLIER = _alternatives(_MULTIPLIERS)
+_FRACTION = _alternatives(_FRACTIONS)
 _SYMBOL = r"₹|rs\.?|inr|us\$|s\$|a\$|c\$|\$|€|£|usd|eur|gbp|aed|sgd|aud|cad|jpy"
-_WORD_CURRENCY = r"rupees?|dollars?|euros?|pounds?|dirhams?|yen"
+_WORD_CURRENCY = r"rupees?|dollars?|euros?|pounds?|dirhams?|yen|रुपये|रुपया|रुपए|રૂપિયા|રૂપિયો"
+_WORD_END = r"(?![^\W\d_]|[\u0900-\u0903\u093a-\u094f\u0951-\u0957\u0962\u0963\u0a81-\u0a83\u0abc-\u0acd\u0ae2\u0ae3])"
+_UNSUPPORTED_FRACTION = re.compile(
+    rf"(?<!\w)(?:sava|sawa|saadhe|sade|sadhe|paune|pauna|सवा|साढ़े|साढे|पौने|"
+    rf"સવા|સાડા|સાડે|પોણા){_WORD_END}\s*(?:{_NUMBER}|(?:{_MULTIPLIER}){_WORD_END})",
+    re.IGNORECASE,
+)
+
+
+def has_unsupported_fraction(text: str) -> bool:
+    """Identify common modifiers that would change a nearby amount we otherwise parse."""
+    return bool(_UNSUPPORTED_FRACTION.search(text))
+
 
 _STANDALONE_AMOUNT = re.compile(
-    rf"^\s*(?P<sym>{_SYMBOL})?\s*(?P<num>{_NUMBER})\s*(?P<mult>{_MULTIPLIER})?\s*"
+    rf"^\s*(?P<sym>{_SYMBOL})?\s*(?P<num>{_NUMBER}|{_FRACTION})\s*(?P<mult>{_MULTIPLIER})?\s*"
     rf"(?P<code>{_SYMBOL}|{_WORD_CURRENCY})?\s*(?:only)?\s*$",
     re.IGNORECASE,
 )
@@ -73,9 +104,9 @@ _NOT_MONEY_SUFFIX = (
 # Finds amounts inside free text: "spent ₹350 on", "paid rs 1,200", "got 2 lakh salary".
 # Digits that belong to dates ("12/10", "2026-10-01") or times ("7:30") are skipped.
 _EMBEDDED_AMOUNT = re.compile(
-    rf"(?<![\w./:-])(?P<sym>{_SYMBOL})?\s?(?P<num>{_NUMBER})(?![\d/:-]){_NOT_MONEY_SUFFIX}"
-    rf"(?:\s?(?P<mult>{_MULTIPLIER})(?![a-z]))?"
-    rf"(?:\s?(?P<code>{_SYMBOL}|{_WORD_CURRENCY})(?![a-z]))?",
+    rf"(?<![\w./:-])(?P<sym>{_SYMBOL})?\s?(?P<num>{_NUMBER}|{_FRACTION})(?![\d/:-]){_NOT_MONEY_SUFFIX}"
+    rf"(?:\s?(?P<mult>{_MULTIPLIER}){_WORD_END})?"
+    rf"(?:\s?(?P<code>{_SYMBOL}|{_WORD_CURRENCY}){_WORD_END})?",
     re.IGNORECASE,
 )
 
@@ -160,6 +191,15 @@ def _to_decimal(number_text: str) -> Decimal | None:
         return None
 
 
+def _matched_value(match: re.Match[str]) -> Decimal | None:
+    number_text, multiplier = match.group("num", "mult")
+    fraction = _FRACTIONS.get(number_text.casefold())
+    if fraction is not None:
+        return _apply_multiplier(fraction, multiplier) if multiplier else None
+    number = _to_decimal(number_text)
+    return _apply_multiplier(number, multiplier) if number is not None else None
+
+
 def parse_amount(text: str) -> Decimal | None:
     """Parse an amount the user typed on its own.
 
@@ -169,11 +209,8 @@ def parse_amount(text: str) -> Decimal | None:
     match = _STANDALONE_AMOUNT.match(text or "")
     if not match:
         return None
-    number = _to_decimal(match.group("num"))
-    if number is None:
-        return None
-    value = _apply_multiplier(number, match.group("mult"))
-    return value if value > 0 else None
+    value = _matched_value(match)
+    return value if value is not None and value > 0 else None
 
 
 def parse_amount_with_currency(text: str) -> tuple[Decimal, str | None] | None:
@@ -181,11 +218,8 @@ def parse_amount_with_currency(text: str) -> tuple[Decimal, str | None] | None:
     match = _STANDALONE_AMOUNT.match(text or "")
     if not match:
         return None
-    number = _to_decimal(match.group("num"))
-    if number is None:
-        return None
-    value = _apply_multiplier(number, match.group("mult"))
-    if value <= 0:
+    value = _matched_value(match)
+    if value is None or value <= 0:
         return None
     currency = normalize_currency(match.group("sym")) or normalize_currency(match.group("code"))
     return value, currency
@@ -202,13 +236,12 @@ class AmountMention:
 
 def find_amounts(text: str) -> list[AmountMention]:
     """All amount-like numbers in free text, in order of appearance."""
+    if has_unsupported_fraction(text or ""):
+        return []
     mentions: list[AmountMention] = []
     for match in _EMBEDDED_AMOUNT.finditer(text or ""):
-        number = _to_decimal(match.group("num"))
-        if number is None:
-            continue
-        value = _apply_multiplier(number, match.group("mult"))
-        if value <= 0:
+        value = _matched_value(match)
+        if value is None or value <= 0:
             continue
         sym, code, mult = match.group("sym"), match.group("code"), match.group("mult")
         currency = normalize_currency(sym) or normalize_currency(code)
