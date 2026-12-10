@@ -6,7 +6,7 @@ import asyncio
 import socket
 import time
 import uuid
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from typing import Any
 
@@ -18,6 +18,7 @@ from mcp import Client, MCPError
 from mcp.client.streamable_http import streamable_http_client
 from mcp.server.auth.provider import AccessToken, TokenVerifier
 from pydantic import AnyHttpUrl
+from starlette.applications import Starlette
 
 from finance_core.clock import FixedClock
 from finance_core.config import Settings
@@ -50,6 +51,28 @@ class SyntheticVerifier(TokenVerifier):
         )
 
 
+@asynccontextmanager
+async def serve_mcp(make_app: Callable[[str], Starlette]) -> AsyncIterator[str]:
+    """Start an MCP app on an ephemeral loopback port."""
+    with socket.socket() as listener:
+        listener.bind(("127.0.0.1", 0))
+        origin = f"http://127.0.0.1:{listener.getsockname()[1]}"
+        endpoint = f"{origin}/mcp"
+        server = uvicorn.Server(uvicorn.Config(make_app(endpoint), log_config=None, ws="none"))
+        task = asyncio.create_task(server.serve(sockets=[listener]))
+        try:
+            async with asyncio.timeout(5):
+                while not server.started:
+                    if task.done():
+                        task.result()
+                        raise RuntimeError("The local MCP server did not start.")
+                    await asyncio.sleep(0.01)
+            yield endpoint
+        finally:
+            server.should_exit = True
+            await task
+
+
 @pytest.fixture
 async def mcp_endpoint(
     settings: Settings, clock: FixedClock
@@ -59,11 +82,8 @@ async def mcp_endpoint(
     async def lookup(subject: str) -> uuid.UUID | None:
         return links.get(subject)
 
-    with socket.socket() as listener:
-        listener.bind(("127.0.0.1", 0))
-        origin = f"http://127.0.0.1:{listener.getsockname()[1]}"
-        endpoint = f"{origin}/mcp"
-        app = create_mcp_app(
+    async with serve_mcp(
+        lambda endpoint: create_mcp_app(
             settings,
             issuer_url=AnyHttpUrl(ISSUER),
             resource_url=AnyHttpUrl(endpoint),
@@ -71,19 +91,8 @@ async def mcp_endpoint(
             resolve_account=lookup,
             clock=clock,
         )
-        server = uvicorn.Server(uvicorn.Config(app, log_config=None, ws="none"))
-        task = asyncio.create_task(server.serve(sockets=[listener]))
-        try:
-            async with asyncio.timeout(5):
-                while not server.started:
-                    if task.done():
-                        task.result()
-                        raise RuntimeError("The local MCP server did not start.")
-                    await asyncio.sleep(0.01)
-            yield endpoint, links
-        finally:
-            server.should_exit = True
-            await task
+    ) as endpoint:
+        yield endpoint, links
 
 
 @asynccontextmanager

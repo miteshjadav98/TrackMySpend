@@ -8,7 +8,9 @@ reporting period on the server using the same user context and date rules as the
 exact amounts by currency, with the period and currency visible in the response.
 
 Ticket 01 covers the first end-to-end slice using synthetic accounts and test credentials.
-Choose the first supported client and production authorization server before external rollout.
+Ticket 02 verifies OAuth discovery, consent, and unlinking with the official Python MCP client
+and a disposable Keycloak issuer. The MCP server and test issuer run on loopback. Google Cloud
+provides Gemini and optional speech services to the local application.
 
 ## Sizing and architecture
 
@@ -30,8 +32,8 @@ flowchart LR
 
 ## Authorization and read contract
 
-- Use the official Python MCP SDK over Streamable HTTP. Choose a protocol revision supported
-  by the first target client and verify discovery and tool calls against it.
+- Use the official Python MCP SDK over Streamable HTTP and verify discovery and tool calls
+  with the SDK client.
 - Protect the endpoint with OAuth 2.1. Publish protected-resource metadata and validate the
   token's issuer, intended resource, expiration, and read scope on each request. Resolve the
   issuer and subject to a MoneyMoney user through a verified account link. Tool arguments carry
@@ -43,19 +45,16 @@ flowchart LR
 
 ## Later milestones
 
-After the read-only slice, verify a real client through OAuth discovery and consent against a
-staging environment. Confirm what client permissions the user sees and how an account link is
-revoked. Add more read tools only once their response bounds and permissions are defined.
+Add more read tools only once their response bounds and permissions are defined.
 
 Enable transaction writes in a later milestone after the approval flow is specified and tested.
 The user must review the exact transaction in MoneyMoney and approve it before a ledger write.
 An approved write uses the existing idempotent domain service and audit transaction. Approval
 must be limited to one user, one proposal, and a bounded validity period.
 
-## Failure and rollout
+## Failure handling
 
 Reject requests when token verification or account lookup cannot establish identity. Reuse the
 API's typed service-unavailable behavior for database outages. Track report duration, request
 volume, and rate-limit outcomes. Keep tokens, report contents, and account identifiers out of
-logs. Watch report p95 and database pool wait before increasing rollout. Keep the route behind
-an opt-in deployment setting until the selected client passes the end-to-end checks.
+logs. Start the MCP endpoint explicitly as a separate local process.

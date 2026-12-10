@@ -660,13 +660,17 @@ version = "0.1.0"
 source = { editable = "apps/mcp-server" }
 dependencies = [
     { name = "finance-core" },
+    { name = "httpx" },
     { name = "mcp" },
+    { name = "uvicorn" },
 ]
 
 [package.metadata]
 requires-dist = [
     { name = "finance-core", editable = "backend" },
+    { name = "httpx", specifier = ">=0.28" },
     { name = "mcp", specifier = ">=2.3,<3" },
+    { name = "uvicorn", specifier = ">=0.38" },
 ]
 
 [[package]]

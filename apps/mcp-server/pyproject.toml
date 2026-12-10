@@ -5,8 +5,13 @@ description = "MCP adapter for MoneyMoney's financial services."
 requires-python = ">=3.12"
 dependencies = [
   "finance-core",
+  "httpx>=0.28",
   "mcp>=2.3,<3",
+  "uvicorn>=0.38",
 ]
+
+[project.scripts]
+finance-mcp = "finance_mcp.pilot:main"
 
 [tool.uv.sources]
 finance-core = { workspace = true }
