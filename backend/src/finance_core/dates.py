@@ -239,6 +239,8 @@ def resolve_period(
         if not month or not re.fullmatch(r"\d{4}-\d{2}", month):
             raise PeriodError("Month must look like YYYY-MM")
         year, mon = int(month[:4]), int(month[5:])
+        if year == 0:
+            raise PeriodError("Year must be between 0001 and 9999")
         if not 1 <= mon <= 12:
             raise PeriodError("Month must be between 01 and 12")
         first, last = month_bounds(year, mon)

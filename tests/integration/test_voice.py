@@ -15,8 +15,14 @@ from starlette.types import Message
 from finance_api.main import create_app
 from finance_api.routes.voice import _cancel_on_disconnect
 from finance_core.cache.redis import RedisUnavailableError
-from finance_core.speech import MAX_AUDIO_BYTES, SpeechAudio, SpeechLanguage, SpeechResult
-from tests.conftest import make_settings, register
+from finance_core.speech import (
+    MAX_AUDIO_BYTES,
+    SpeechAudio,
+    SpeechInputLanguage,
+    SpeechLanguage,
+    SpeechResult,
+)
+from tests.conftest import make_settings, new_conversation, register, say
 
 CONFIG = "/api/v1/voice/config"
 ENDPOINT = "/api/v1/voice/transcriptions"
@@ -28,12 +34,12 @@ class FakeSpeechTranscriber:
     """Supplies transcript text and lets a test simulate cancellation."""
 
     def __init__(self) -> None:
-        self.calls: list[SpeechLanguage] = []
+        self.calls: list[SpeechInputLanguage] = []
         self.wait_for_cancellation = False
         self.started = asyncio.Event()
         self.cancelled = asyncio.Event()
 
-    async def transcribe(self, audio: SpeechAudio, language: SpeechLanguage) -> SpeechResult:
+    async def transcribe(self, audio: SpeechAudio, language: SpeechInputLanguage) -> SpeechResult:
         assert audio.pcm == FAKE_AUDIO
         self.calls.append(language)
         self.started.set()
@@ -42,7 +48,7 @@ class FakeSpeechTranscriber:
                 await asyncio.Future()
             finally:
                 self.cancelled.set()
-        return SpeechResult(FAKE_TRANSCRIPT, language)
+        return SpeechResult(FAKE_TRANSCRIPT, "gu-IN" if language == "auto" else language)
 
 
 @pytest.fixture
@@ -77,17 +83,21 @@ def _clip(data: bytes = FAKE_AUDIO) -> dict[str, tuple[str, bytes, str]]:
 
 
 async def test_voice_requires_auth_and_disabled_app_can_still_use_chat(client: httpx.AsyncClient):
+    speech = "/api/v1/voice/messages/01940000-0000-7000-8000-000000000010/speech"
     assert (await client.get(CONFIG)).status_code == 401
     assert (await client.post(ENDPOINT)).status_code == 401
+    assert (await client.post(speech)).status_code == 401
     await register(client)
-    assert (await client.get(CONFIG)).json() == {"enabled": False}
+    assert (await client.get(CONFIG)).json() == {"enabled": False, "speechOutputEnabled": False}
     assert (await client.post(ENDPOINT)).status_code == 404
+    assert (await client.post(speech)).status_code == 404
     assert (await client.get("/api/v1/conversations")).status_code == 200
 
 
 @pytest.mark.parametrize(
     ("selection", "language"),
     [
+        ("auto", "gu-IN"),
         ("english", "en-IN"),
         ("hinglish", "hi-IN"),
         ("gujarati", "gu-IN"),
@@ -101,7 +111,7 @@ async def test_upload_returns_only_reviewable_text_and_bounded_metadata(
 ) -> None:
     client, provider = voice
     await register(client)
-    assert (await client.get(CONFIG)).json() == {"enabled": True}
+    assert (await client.get(CONFIG)).json() == {"enabled": True, "speechOutputEnabled": False}
     logger = logging.getLogger("finance_api.routes.voice")
     logger.addHandler(caplog.handler)
     try:
@@ -122,7 +132,7 @@ async def test_upload_returns_only_reviewable_text_and_bounded_metadata(
         "requestId": "voice-test",
     }
     assert response.headers["cache-control"] == "no-store"
-    assert provider.calls == [language]
+    assert provider.calls == ["auto" if selection == "auto" else language]
     assert (await client.get("/api/v1/conversations")).json()["items"] == []
     record = next(item for item in caplog.records if item.name == logger.name)
     assert record.__dict__["audioBytes"] == len(FAKE_AUDIO)
@@ -132,12 +142,60 @@ async def test_upload_returns_only_reviewable_text_and_bounded_metadata(
     assert FAKE_TRANSCRIPT not in repr(record.__dict__)
 
 
+async def test_speech_reads_only_owned_saved_replies_in_their_turn_language(
+    client: httpx.AsyncClient, clock: Any
+) -> None:
+    calls: list[tuple[str, SpeechLanguage]] = []
+    audio = b"ID3 synthetic audio"
+
+    class Synthesizer:
+        async def synthesize(self, text: str, language: SpeechLanguage) -> bytes:
+            calls.append((text, language))
+            return audio
+
+    await register(client)
+    conversation = await new_conversation(client)
+    turn = await say(client, conversation, "ગઈકાલે ₹350 dinner પર ખર્ચ કર્યા")
+    reply = turn["assistantMessage"]
+    user = turn["userMessage"]
+    speech = f"/api/v1/voice/messages/{reply['id']}/speech"
+    app = create_app(
+        make_settings(voice_enabled=True, voice_output_enabled=True, gcp_project="test-project"),
+        clock=clock,
+        speech_synthesizer=Synthesizer(),
+    )
+    async with (
+        app.router.lifespan_context(app),
+        httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app),
+            base_url="http://testserver",
+            headers={"Origin": "http://localhost:3000"},
+        ) as requester,
+    ):
+        await register(requester)
+        assert (await requester.get(CONFIG)).json()["speechOutputEnabled"] is True
+        assert (await requester.post(speech)).status_code == 404
+        assert calls == []
+
+        requester.cookies = client.cookies
+        assert (
+            await requester.post(f"/api/v1/voice/messages/{user['id']}/speech")
+        ).status_code == 404
+        spoken = await requester.post(speech)
+        assert spoken.status_code == 200, spoken.text
+        assert spoken.content == audio
+        assert spoken.headers["content-type"] == "audio/mpeg"
+        assert spoken.headers["content-language"] == "gu-IN"
+        assert spoken.headers["cache-control"] == "private, no-store"
+        assert calls == [(reply["content"], "gu-IN")]
+
+
 async def test_missing_truncated_duplicate_and_oversized_uploads_never_reach_provider(
     voice: tuple[httpx.AsyncClient, FakeSpeechTranscriber],
 ) -> None:
     client, provider = voice
     await register(client)
-    missing = await client.post(ENDPOINT, files=_clip(), data={"language": "auto"})
+    missing = await client.post(ENDPOINT, files=_clip(), data={"language": "french"})
     assert missing.status_code == 422
     duplicate = await client.post(
         ENDPOINT,

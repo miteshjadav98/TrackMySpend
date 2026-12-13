@@ -1,22 +1,27 @@
 /** Drive the recorder and composer with synthetic audio and a stub transcription API. */
 import { expect, test, type Page } from "@playwright/test";
-import type { ConversationDetail } from "@moneymoney/contracts";
+import type { ConversationDetail, MessageView } from "@moneymoney/contracts";
 import { mockApp } from "./fixtures/reports";
 
 const ID = "01940000-0000-7000-8000-000000000010";
 const CREATED = "2026-11-24T06:00:00Z";
 const TRANSCRIPT = "Spent ₹350 on dinner.";
+const SAVED_REPLY: MessageView = {
+  id: "01940000-0000-7000-8000-000000000011", role: "assistant", content: "Saved ₹350.00.",
+  ui: [], status: "completed", replyToId: null, clientMessageId: null, createdAt: CREATED,
+};
 
 test.beforeEach(async ({ page }) => {
   await mockApp(page);
 });
 
-async function chat(page: Page, enabled = true) {
+async function chat(page: Page, enabled = true, speechOutputEnabled = false) {
   const detail: ConversationDetail = {
     conversation: { id: ID, title: "Voice test", status: "active", createdAt: CREATED, lastMessageAt: CREATED },
-    messages: [], hasMoreMessages: false, pendingInteraction: null, suggestions: [],
+    messages: speechOutputEnabled ? [SAVED_REPLY] : [],
+    hasMoreMessages: false, pendingInteraction: null, suggestions: [],
   };
-  await page.route("**/api/v1/voice/config", route => route.fulfill({ json: { enabled } }));
+  await page.route("**/api/v1/voice/config", route => route.fulfill({ json: { enabled, speechOutputEnabled } }));
   await page.route(`**/api/v1/conversations/${ID}`, route => route.fulfill({ json: detail }));
   await page.route("**/api/v1/reports/summary**", route => route.fulfill({ json: {
     period: { start: "2026-11-01", end: "2026-11-24", label: "November" },
@@ -78,6 +83,21 @@ function reply() {
   return { transcript: TRANSCRIPT, language: "en-IN", durationMs: 1400, requestId: "voice-test" };
 }
 
+async function fakePlayback(page: Page, blockFirstPlay = false) {
+  await page.addInitScript(blockFirstPlay => {
+    // Use an audio element without a source so stub MP3 bytes never reach the decoder.
+    Object.defineProperty(window, "Audio", {
+      value: function Audio() { return document.createElement("audio"); },
+    });
+    let attempts = 0;
+    HTMLMediaElement.prototype.play = async () => {
+      if (++attempts === 1 && blockFirstPlay) {
+        throw new DOMException("Gesture required", "NotAllowedError");
+      }
+    };
+  }, blockFirstPlay);
+}
+
 test("the inline mic shows live frequency bars from its recording stream", async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 780 });
   await page.addInitScript(() => {
@@ -136,11 +156,12 @@ test("the inline mic shows live frequency bars from its recording stream", async
   await expect.poll(async () => Math.max(...await scales())).toBeLessThan(0.1);
   await page.evaluate(() => {
     const state = window as unknown as { signal: { gain: GainNode } };
-    state.signal.gain.gain.value = 0.5;
+    state.signal.gain.gain.value = 0.05;
   });
-  await expect.poll(async () => Math.max(...await scales())).toBeGreaterThan(0.7);
-  const sound = await scales();
-  expect(Math.min(...sound)).toBeLessThan(0.2);
+  await expect.poll(async () => {
+    const sound = await scales();
+    return Math.max(...sound) > 0.7 && Math.max(...sound) - Math.min(...sound) > 0.5;
+  }).toBe(true);
   expect(uploads).toBe(0);
 
   await page.getByRole("button", { name: "Cancel", exact: true }).click();
@@ -198,6 +219,7 @@ test("mobile cancel, re-record, and retry keep typed chat and the draft usable",
   let uploads = 0;
   await page.route("**/api/v1/voice/transcriptions", route => {
     uploads++;
+    expect(route.request().postData()).toMatch(/name="language"\r\n\r\nauto/);
     if (uploads === 1) {
       return route.fulfill({ status: 503, json: {
         error: { code: "voice_timeout", message: "Sanitized upstream failure" },
@@ -219,11 +241,70 @@ test("mobile cancel, re-record, and retry keep typed chat and the draft usable",
   await expect(message).toHaveValue("Do not lose this draft");
   await page.getByRole("button", { name: "Retry transcription" }).click();
   await expect(message).toHaveValue(TRANSCRIPT);
+  await expect(page.getByText("Detected language · English.", { exact: false })).toBeVisible();
   expect(await stats(page)).toEqual([2, 2]);
   expect(uploads).toBe(2);
   await page.getByRole("button", { name: "Discard transcript" }).click();
   await expect(message).toHaveValue("Do not lose this draft");
   expect(await page.locator("form").last().evaluate(form => form.scrollWidth <= form.clientWidth)).toBe(true);
+});
+
+test("blocked playback can be resumed without another request and recording stops it", async ({ page }) => {
+  await fakeMicrophone(page);
+  await fakePlayback(page, true);
+  let requests = 0;
+  await page.route(`**/api/v1/voice/messages/${SAVED_REPLY.id}/speech`, route => {
+    requests++;
+    expect(route.request().method()).toBe("POST");
+    return route.fulfill({ contentType: "audio/mpeg", body: "synthetic mp3" });
+  });
+  await chat(page, true, true);
+
+  await expect(page.getByRole("button", { name: "Speak replies" })).toHaveAttribute("aria-pressed", "false");
+  const read = page.getByRole("button", { name: "Read aloud" });
+  await expect(read).toBeVisible();
+  expect(requests).toBe(0);
+  await read.click();
+  await page.getByRole("button", { name: "Play audio" }).click();
+  await expect(page.getByRole("button", { name: "Stop audio" })).toBeVisible();
+  expect(requests).toBe(1);
+
+  await page.getByRole("button", { name: "Record", exact: true }).click();
+  await expect(read).toBeVisible();
+  await expect(page.getByRole("button", { name: "Stop audio" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+});
+
+test("speak replies plays a new turn once and skips history and replays", async ({ page }) => {
+  await fakePlayback(page);
+  const spoken: string[] = [];
+  await page.route("**/api/v1/voice/messages/*/speech", route => {
+    spoken.push(new URL(route.request().url()).pathname.split("/").at(-2)!);
+    return route.fulfill({ contentType: "audio/mpeg", body: "synthetic mp3" });
+  });
+  const newReply = { ...SAVED_REPLY, id: "01940000-0000-7000-8000-000000000012", content: "New reply" };
+  const replayedReply = { ...newReply, id: "01940000-0000-7000-8000-000000000013", content: "Replayed reply" };
+  await page.route("**/messages/stream", route => {
+    const replayed = route.request().postDataJSON().input.text === "Retry turn";
+    const result = { assistantMessage: replayed ? replayedReply : newReply, pendingInteraction: null, replayed };
+    const event = `data: ${JSON.stringify({ type: "turn.completed", result })}\n\n`;
+    return route.fulfill({ contentType: "text/event-stream", body: replayed ? event : event.repeat(2) });
+  });
+  await chat(page, true, true);
+  await page.getByRole("button", { name: "Speak replies" }).click();
+  expect(spoken).toEqual([]);
+
+  const input = page.getByRole("textbox", { name: "Message" });
+  const send = page.getByRole("button", { name: "Send", exact: true });
+  await input.fill("Show my spending");
+  await send.click();
+  await expect(page.getByText("New reply", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Stop audio" })).toBeVisible();
+
+  await input.fill("Retry turn");
+  await send.click();
+  await expect(page.getByText("Replayed reply", { exact: true })).toBeVisible();
+  expect(spoken).toEqual([newReply.id]);
 });
 
 for (const [mode, warning] of [
@@ -270,4 +351,52 @@ test("disabled voice offers only normal chat input", async ({ page }) => {
   await expect(page.getByRole("textbox", { name: "Message" })).toBeVisible();
   await expect(page.getByRole("combobox", { name: "Recording language" })).toHaveCount(0);
   expect(await stats(page)).toEqual([0, 0]);
+});
+
+test("Gujarati correction reuses the clip and preserves the typed draft and Auto-detect", async ({ page }) => {
+  await fakeMicrophone(page);
+  const requests: string[] = [];
+  await page.route("**/api/v1/voice/transcriptions", route => {
+    const data = route.request().postData() ?? "";
+    expect(data).toContain("synthetic-audio");
+    requests.push(data.match(/name="language"\r\n\r\n(\w+)/)?.[1] ?? "");
+    return route.fulfill({ json: requests.length === 1
+      ? { ...reply(), transcript: "आज चाय के लिए", language: "hi-IN" }
+      : { ...reply(), transcript: "આજે ચા માટે", language: "gu-IN" } });
+  });
+  await chat(page);
+  const message = page.getByRole("textbox", { name: "Message" });
+  await message.fill("Original draft");
+  await page.getByRole("button", { name: "Record", exact: true }).click();
+  await page.getByRole("button", { name: "Stop and transcribe" }).click();
+  await expect(message).toHaveValue("आज चाय के लिए");
+  await page.getByRole("button", { name: "Retry in ગુજરાતી" }).click();
+  await expect(message).toHaveValue("આજે ચા માટે");
+  expect(requests).toEqual(["auto", "gujarati"]);
+  expect(await stats(page)).toEqual([1, 1]);
+  await page.getByRole("button", { name: "Discard transcript" }).click();
+  await expect(message).toHaveValue("Original draft");
+  await expect(page.getByRole("combobox", { name: "Recording language" })).toHaveValue("auto");
+});
+
+test("language and playback stay at the top and the idle composer hugs the bottom", async ({ page }) => {
+  await fakeMicrophone(page);
+  await chat(page, true, true);
+  const header = page.getByRole("region", { name: "This month so far" });
+  const language = header.getByRole("combobox", { name: "Recording language" });
+  await expect(language).toHaveValue("auto");
+  await expect(header.getByRole("button", { name: "Speak replies" })).toBeVisible();
+  for (const width of [1200, 360]) {
+    await page.setViewportSize({ width, height: 800 });
+    const bounds = await language.boundingBox();
+    expect(bounds!.x + bounds!.width).toBeGreaterThan(width - 55);
+    expect(bounds!.y).toBeLessThan(42);
+    const send = await page.getByRole("button", { name: "Send", exact: true }).boundingBox();
+    expect(send!.y + send!.height).toBeGreaterThan(765);
+    expect(await page.evaluate(() => document.body.scrollWidth <= innerWidth)).toBe(true);
+  }
+  await page.getByRole("button", { name: "Record", exact: true }).click();
+  await expect(language).toBeDisabled();
+  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(language).toBeEnabled();
 });

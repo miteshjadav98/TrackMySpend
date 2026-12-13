@@ -1,8 +1,10 @@
 "use client";
 
 import type { ColumnMap, ImportDetail, RowChange, RowStatus } from "@moneymoney/contracts";
-import { type FormEvent, useState } from "react";
+import Link from "next/link";
+import { type FormEvent, useEffect, useRef, useState } from "react";
 
+import { statementCsv, StatementError } from "@/components/imports/pdf-statement";
 import { LayoutStep } from "@/components/imports/layout-step";
 import { PreviewStep } from "@/components/imports/preview-step";
 import { Button } from "@/components/ui/button";
@@ -17,7 +19,7 @@ const PAGE = 200;
 const XLSX = ".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 
 function messageOf(caught: unknown): string {
-  return caught instanceof ApiError ? caught.message : new ApiError(0, undefined).message;
+  return caught instanceof StatementError || caught instanceof ApiError ? caught.message : new ApiError(0, undefined).message;
 }
 
 /**
@@ -41,6 +43,9 @@ export function ImportStatementDialog({
   const [importId, setImportId] = useState<string | null>(initialImportId);
   const [accountId, setAccountId] = useState("");
   const [file, setFile] = useState<File | null>(null);
+  const isPdf = file?.type === "application/pdf" || /\.pdf$/i.test(file?.name ?? "");
+  const reading = useRef<AbortController | null>(null);
+  useEffect(() => () => reading.current?.abort(), []);
   const [statusFilter, setStatusFilter] = useState<RowStatus | "">("");
   const [offset, setOffset] = useState(0);
   const [changingColumns, setChangingColumns] = useState(false);
@@ -68,10 +73,16 @@ export function ImportStatementDialog({
   // Every page and filter of this import shares the ["imports", id] prefix.
   const refresh = () => queryClient.invalidateQueries({ queryKey: [...keys.imports, importId] });
 
-  function upload(event: FormEvent) {
+  function upload(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!file || !accountId) return;
+    if (!file || !accountId || busy) return;
+    const password = event.currentTarget.querySelector<HTMLInputElement>('[type="password"]');
+    const controller = new AbortController();
+    reading.current = controller;
     void run(async () => {
+      const statement = isPdf ? await statementCsv(file, password?.value ?? "", controller.signal) : file;
+      if (controller.signal.aborted) return;
+      if (password) password.value = "";
       const started = await unwrap<ImportDetail>(
         api.POST("/api/v1/imports", {
           body: { accountId, file: "" },
@@ -79,7 +90,7 @@ export function ImportStatementDialog({
           bodySerializer: () => {
             const form = new FormData();
             form.append("accountId", accountId);
-            form.append("file", file);
+            form.append("file", statement);
             return form;
           },
         }),
@@ -171,7 +182,8 @@ export function ImportStatementDialog({
           accounts={accounts.data ?? []}
           accountId={accountId}
           onAccount={setAccountId}
-          onFile={setFile}
+          onFile={(selected) => { setError(null); setFile(selected); }}
+          pdf={isPdf ? file : null}
           canSubmit={Boolean(file && accountId)}
           busy={busy}
           error={error}
@@ -246,6 +258,11 @@ export function ImportStatementDialog({
           </Field>
         </div>
       ) : null}
+      {detail?.status === "previewing" && detail.fileName.endsWith(".pdf.csv") ? (
+        <p className="mb-4 rounded-lg bg-sky-wash p-3 text-sm text-ink">
+          Check the row count, dates, withdrawals and deposits against your PDF before confirming.
+        </p>
+      ) : null}
       {body()}
     </Dialog>
   );
@@ -256,6 +273,7 @@ function UploadForm({
   accountId,
   onAccount,
   onFile,
+  pdf,
   canSubmit,
   busy,
   error,
@@ -265,19 +283,20 @@ function UploadForm({
   accountId: string;
   onAccount: (id: string) => void;
   onFile: (file: File | null) => void;
+  pdf: File | null;
   canSubmit: boolean;
   busy: boolean;
   error: string | null;
-  onSubmit: (event: FormEvent) => void;
+  onSubmit: (event: FormEvent<HTMLFormElement>) => void;
 }) {
   return (
     <form onSubmit={onSubmit} className="flex flex-col gap-4">
       <p className="text-sm text-ink-soft">
-        Upload a CSV or Excel statement from your bank or card. Review the preview before importing transactions.
+        Choose a PDF, CSV or Excel statement from your bank or card. Review the preview before importing transactions.
       </p>
       <Field label="Account" hint="Every row will be filed under this account.">
         {({ id, describedBy }) => (
-          <Select id={id} aria-describedby={describedBy} required value={accountId} onChange={(event) => onAccount(event.target.value)}>
+          <Select id={id} aria-describedby={describedBy} required disabled={busy} value={accountId} onChange={(event) => onAccount(event.target.value)}>
             <option value="">Choose an account</option>
             {accounts.map((account) => (
               <option key={account.id} value={account.id}>
@@ -287,19 +306,27 @@ function UploadForm({
           </Select>
         )}
       </Field>
-      <Field label="Statement file" hint="CSV or .xlsx, up to 5 MB and 5,000 rows.">
+      <Field label="Statement file" hint="PDF with selectable text, CSV or .xlsx, up to 5 MB and 5,000 rows.">
         {({ id, describedBy }) => (
           <Input
             id={id}
             aria-describedby={describedBy}
             type="file"
-            accept={`.csv,text/csv,${XLSX}`}
+            accept={`.pdf,application/pdf,.csv,text/csv,${XLSX}`}
+            disabled={busy}
             required
             className="py-1.5"
             onChange={(event) => onFile(event.target.files?.[0] ?? null)}
           />
         )}
       </Field>
+      {pdf ? (
+        <Field label="PDF password (if required)" hint="Your browser opens the PDF locally. Only extracted transaction rows go to MoneyMoney for preview and categorization.">
+          {({ id, describedBy }) => (
+            <Input key={pdf.name + pdf.lastModified} id={id} aria-describedby={describedBy} type="password" autoComplete="off" disabled={busy} />
+          )}
+        </Field>
+      ) : null}
       {accounts.length === 0 ? <p className="text-sm text-ink-soft">Add an account in Settings first, then come back.</p> : null}
       {error ? (
         <p role="alert" className="text-sm text-danger">
@@ -349,6 +376,7 @@ function DoneStep({
           {error}
         </p>
       ) : null}
+      <Link href="/reports#months" onClick={onClose} className="text-sm font-medium text-sky-deep underline underline-offset-4">View monthly reports</Link>
       <div className="flex gap-2">
         <Button busy={busy} onClick={onUndo}>
           Undo import

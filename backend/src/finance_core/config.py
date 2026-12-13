@@ -75,6 +75,7 @@ class Settings(BaseSettings):
 
     # --- push-to-talk (Google Cloud Speech-to-Text V2, opt-in) ------------------------
     voice_enabled: bool = False
+    voice_output_enabled: bool = False
     voice_location: str = "eu"
     voice_model: str = "chirp_3"
     voice_timeout_seconds: float = Field(default=15.0, gt=0, le=30.0)

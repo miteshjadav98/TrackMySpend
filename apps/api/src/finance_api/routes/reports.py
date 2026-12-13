@@ -8,7 +8,7 @@ from fastapi import APIRouter, Query
 from finance_api.deps import ContainerDep, SessionDep, UserContextDep
 from finance_core.dates import DateRange, PeriodError, PeriodKind, resolve_period
 from finance_core.errors import ValidationFailedError
-from finance_core.reports.schemas import ReportOverview, SpendingSummary
+from finance_core.reports.schemas import MonthlyReport, ReportOverview, SpendingSummary
 from finance_core.reports.service import ReportService
 
 router = APIRouter(prefix="/api/v1/reports", tags=["reports"])
@@ -77,3 +77,11 @@ async def get_overview(
 
     date_range = _period(ctx, container, period, month, start, end, days)
     return await _service(session, container).overview(ctx, date_range)
+
+
+@router.get("/months")
+async def get_report_months(
+    ctx: UserContextDep, session: SessionDep, container: ContainerDep
+) -> list[MonthlyReport]:
+    """Recorded months across the ledger, including previous statement imports."""
+    return await _service(session, container).months(ctx)

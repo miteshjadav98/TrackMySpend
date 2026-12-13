@@ -1,27 +1,45 @@
-"""Authenticate and bound one transient speech transcription request."""
+"""Authenticate and bound transient transcription and spoken replies."""
 
 from __future__ import annotations
 
 import asyncio
 import logging
 import time
+import uuid
+from collections.abc import Coroutine
+from typing import Any
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import Field
 from starlette.requests import ClientDisconnect
 
+from finance_api.container import AppContainer
 from finance_api.deps import ClientInfoDep, ContainerDep, PrincipalDep, RequestIdDep
 from finance_api.voice_upload import read_voice_upload
-from finance_core.errors import DomainError, NotFoundError, ValidationFailedError
+from finance_core.agents.reply_language import detect_reply_language, stored_reply_language
+from finance_core.conversations.service import ConversationService
+from finance_core.errors import (
+    DomainError,
+    NotFoundError,
+    PayloadTooLargeError,
+    ServiceUnavailableError,
+    ValidationFailedError,
+)
 from finance_core.schemas import ApiModel
 from finance_core.speech import (
+    MAX_AUDIO_BYTES,
     MAX_AUDIO_SECONDS,
+    MAX_SPEECH_TEXT_BYTES,
+    MAX_SPEECH_TEXT_CHARS,
     SPEECH_LANGUAGES,
+    SPEECH_OUTPUT_LANGUAGES,
+    SpeechInputLanguage,
     SpeechLanguage,
     SpeechResult,
     SpeechTranscriber,
     decode_audio,
 )
+from finance_core.users.service import UserService
 
 router = APIRouter(prefix="/api/v1/voice", tags=["voice"])
 logger = logging.getLogger(__name__)
@@ -29,9 +47,10 @@ _MAX_TRANSCRIPT_CHARS = 2000
 
 
 class VoiceConfig(ApiModel):
-    """Whether the authenticated chat should offer voice input."""
+    """Whether the authenticated chat should offer recording or spoken replies."""
 
     enabled: bool
+    speech_output_enabled: bool
 
 
 class VoiceTranscription(ApiModel):
@@ -45,14 +64,39 @@ class VoiceTranscription(ApiModel):
 
 @router.get("/config")
 async def voice_config(_: PrincipalDep, container: ContainerDep) -> VoiceConfig:
-    return VoiceConfig(enabled=container.speech_transcriber is not None)
+    return VoiceConfig(
+        enabled=container.speech_transcriber is not None,
+        speech_output_enabled=container.speech_synthesizer is not None,
+    )
+
+
+async def _limit_voice(
+    container: AppContainer,
+    user_id: uuid.UUID,
+    ip_address: str | None,
+    *,
+    scope: str,
+) -> None:
+    settings = container.settings
+    user = str(user_id)
+    ip = ip_address or "unknown"
+    limits = (
+        ("user-minute", user, settings.rate_limit_voice_per_user_per_minute, 60),
+        ("user-day", user, settings.rate_limit_voice_per_user_per_day, 86400),
+        ("ip-minute", ip, settings.rate_limit_voice_per_ip_per_minute, 60),
+        ("ip-day", ip, settings.rate_limit_voice_per_ip_per_day, 86400),
+    )
+    for label, identifier, limit, window in limits:
+        await container.rate_limiter.hit(
+            f"{scope}-{label}", identifier, limit=limit, window_seconds=window, fail_closed=True
+        )
 
 
 async def _recognize(
     transcriber: SpeechTranscriber,
     data: bytes,
     mime: bytes,
-    language: SpeechLanguage,
+    language: SpeechInputLanguage,
     metrics: dict[str, str | int | float],
 ) -> tuple[SpeechResult, int]:
     metrics.update(audioBytes=len(data), language=language)
@@ -73,9 +117,23 @@ async def _recognize(
 
 
 async def _wait_until_disconnected(request: Request) -> None:
-    # Only run once the body has been read, so there is one reader of ASGI receive.
+    # Only run after the body has been read or for bodyless requests.
     while (await request.receive())["type"] != "http.disconnect":
         pass
+
+
+async def _while_connected[T](request: Request, operation: Coroutine[Any, Any, T]) -> T:
+    work = asyncio.create_task(operation)
+    disconnected = asyncio.create_task(_wait_until_disconnected(request))
+    try:
+        done, _ = await asyncio.wait((work, disconnected), return_when=asyncio.FIRST_COMPLETED)
+        if disconnected in done:
+            raise ClientDisconnect()
+        return work.result()
+    finally:
+        for task in (work, disconnected):
+            task.cancel()
+        await asyncio.gather(work, disconnected, return_exceptions=True)
 
 
 async def _cancel_on_disconnect(
@@ -84,20 +142,7 @@ async def _cancel_on_disconnect(
     metrics: dict[str, str | int | float],
 ) -> tuple[SpeechResult, int]:
     data, mime, language = await read_voice_upload(request)
-    recognition = asyncio.create_task(_recognize(transcriber, data, mime, language, metrics))
-    del data
-    disconnected = asyncio.create_task(_wait_until_disconnected(request))
-    try:
-        done, _ = await asyncio.wait(
-            (recognition, disconnected), return_when=asyncio.FIRST_COMPLETED
-        )
-        if disconnected in done:
-            raise ClientDisconnect()
-        return recognition.result()
-    finally:
-        for task in (recognition, disconnected):
-            task.cancel()
-        await asyncio.gather(recognition, disconnected, return_exceptions=True)
+    return await _while_connected(request, _recognize(transcriber, data, mime, language, metrics))
 
 
 @router.post(
@@ -131,21 +176,9 @@ async def transcribe(
     if transcriber is None:
         raise NotFoundError("Voice is disabled.", code="voice_disabled")
 
-    settings = container.settings
-    user = str(principal.user_id)
-    ip = client.ip_address or "unknown"
-    limits = (
-        ("voice-user-minute", user, settings.rate_limit_voice_per_user_per_minute, 60),
-        ("voice-user-day", user, settings.rate_limit_voice_per_user_per_day, 86400),
-        ("voice-ip-minute", ip, settings.rate_limit_voice_per_ip_per_minute, 60),
-        ("voice-ip-day", ip, settings.rate_limit_voice_per_ip_per_day, 86400),
-    )
     metrics: dict[str, str | int | float] = {"outcome": "internal_error"}
     try:
-        for scope, identifier, limit, window in limits:
-            await container.rate_limiter.hit(
-                scope, identifier, limit=limit, window_seconds=window, fail_closed=True
-            )
+        await _limit_voice(container, principal.user_id, client.ip_address, scope="voice")
         result, duration_ms = await _cancel_on_disconnect(request, transcriber, metrics)
         response = VoiceTranscription(
             transcript=result.transcript,
@@ -166,3 +199,76 @@ async def transcribe(
         raise
     finally:
         logger.info("voice transcription", extra=metrics)
+
+
+async def _spoken_reply(
+    container: AppContainer, user_id: uuid.UUID, message_id: uuid.UUID
+) -> tuple[str, SpeechLanguage]:
+    async with container.session_factory() as session:
+        conversations = ConversationService(session, clock=container.clock)
+        message = await conversations.completed_assistant_message(user_id, message_id)
+        text = message.content
+        if len(text) > MAX_SPEECH_TEXT_CHARS or len(text.encode("utf-8")) > MAX_SPEECH_TEXT_BYTES:
+            raise PayloadTooLargeError(
+                "This reply is too long to play aloud.", code="speech_output_too_long"
+            )
+        if not text.strip():
+            raise NotFoundError("Assistant reply not found.")
+        language = stored_reply_language(message.meta) or detect_reply_language(text)
+        if language is None:
+            language = (await UserService(session).context(user_id)).assistant_language
+    return text, SPEECH_OUTPUT_LANGUAGES[language]
+
+
+@router.post(
+    "/messages/{message_id}/speech",
+    response_class=Response,
+    responses={
+        200: {
+            "description": "The saved assistant reply as MPEG audio.",
+            "content": {"audio/mpeg": {"schema": {"type": "string", "format": "binary"}}},
+        }
+    },
+)
+async def speak_message(
+    request: Request,
+    message_id: uuid.UUID,
+    principal: PrincipalDep,
+    container: ContainerDep,
+    client: ClientInfoDep,
+) -> Response:
+    synthesizer = container.speech_synthesizer
+    if synthesizer is None:
+        raise NotFoundError("Spoken replies are disabled.", code="speech_output_disabled")
+
+    metrics: dict[str, str | int | float] = {"outcome": "internal_error"}
+    try:
+        text, language = await _spoken_reply(container, principal.user_id, message_id)
+        metrics.update(characterCount=len(text), language=language)
+        await _limit_voice(container, principal.user_id, client.ip_address, scope="voice-output")
+        started = time.perf_counter()
+        try:
+            audio = await _while_connected(request, synthesizer.synthesize(text, language))
+        finally:
+            metrics["providerDurationMs"] = round((time.perf_counter() - started) * 1000, 1)
+        if not audio or len(audio) > MAX_AUDIO_BYTES:
+            raise ServiceUnavailableError(
+                "Spoken replies are unavailable. Try again.", code="speech_output_unavailable"
+            )
+        metrics.update(outcome="success", audioBytes=len(audio))
+        return Response(
+            audio,
+            media_type="audio/mpeg",
+            headers={"Cache-Control": "private, no-store", "Content-Language": language},
+        )
+    except DomainError as exc:
+        metrics["outcome"] = exc.code
+        raise
+    except ClientDisconnect:
+        metrics["outcome"] = "cancelled"
+        raise HTTPException(status_code=499, detail="Client disconnected.") from None
+    except asyncio.CancelledError:
+        metrics["outcome"] = "cancelled"
+        raise
+    finally:
+        logger.info("voice synthesis", extra=metrics)

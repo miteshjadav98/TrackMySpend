@@ -1131,7 +1131,7 @@ class FinanceNodes:
 
     # -- insights -------------------------------------------------------------------------
 
-    def _period(self, state: FinanceState, ctx: TurnContext) -> DateRange:
+    def _period(self, state: FinanceState, ctx: TurnContext) -> DateRange | None:
         spec = PeriodSpec.model_validate(state.get("period") or {})
         try:
             return resolve_period(
@@ -1143,7 +1143,7 @@ class FinanceNodes:
                 days=spec.days,
             )
         except PeriodError:
-            return resolve_period("this_month", ctx.today)
+            return None
 
     async def summarize(self, state: FinanceState, runtime: Runtime[TurnContext]) -> dict[str, Any]:
         ctx = runtime.context
@@ -1151,6 +1151,8 @@ class FinanceNodes:
             status_event("summarizing", chat_copy(ctx.assistant_language, "summary"))
         )
         period = self._period(state, ctx)
+        if period is None:
+            return {"outcome": "invalid_report_period"}
         async with self._deps.session_factory() as session:
             summary = await ReportService(
                 session,
@@ -1167,18 +1169,9 @@ class FinanceNodes:
         runtime.stream_writer(
             status_event("reporting", chat_copy(ctx.assistant_language, "report"))
         )
-        spec = PeriodSpec.model_validate(state.get("period") or {})
         request = ReportSpec.model_validate(state.get("report_request") or {})
-        try:
-            period = resolve_period(
-                spec.kind,
-                ctx.today,
-                month=spec.month,
-                start=spec.start,
-                end=spec.end,
-                days=spec.days,
-            )
-        except PeriodError:
+        period = self._period(state, ctx)
+        if period is None:
             return {"outcome": "invalid_report_period"}
         async with self._deps.session_factory() as session:
             overview = await ReportService(
@@ -1201,6 +1194,8 @@ class FinanceNodes:
         )
         spec = SearchSpec.model_validate(state.get("search") or {})
         period = self._period(state, ctx)
+        if period is None:
+            return {"outcome": "invalid_report_period"}
         async with self._deps.session_factory() as session:
             category_id = None
             category_name = None
@@ -1291,7 +1286,7 @@ class FinanceNodes:
             )
             ui = [card]
         elif outcome == "invalid_report_period":
-            text = "That report period is invalid. Choose inclusive start and end dates covering at most five years."
+            text = chat_copy(ctx.assistant_language, "invalid_report_period")
         elif outcome == "invalid_report_currency":
             text = "Choose a supported ISO currency for the report."
         elif outcome == "search" and state.get("results"):

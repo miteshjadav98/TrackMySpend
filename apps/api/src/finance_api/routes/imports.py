@@ -10,6 +10,8 @@ from fastapi import APIRouter, Depends, File, Form, Query, Response, UploadFile
 from finance_api.deps import ContainerDep, RequestIdDep, SessionDep, UserContextDep
 from finance_core.errors import PayloadTooLargeError
 from finance_core.imports.schemas import (
+    ApprovedCategories,
+    CategorySuggestion,
     ColumnMapInput,
     ImportDetail,
     ImportSummary,
@@ -149,4 +151,23 @@ async def discard_import(
     import_id: uuid.UUID, ctx: UserContextDep, service: ServiceDep, request_id: RequestIdDep
 ) -> Response:
     await service.discard(ctx, import_id, request_id=request_id)
+    return Response(status_code=204)
+
+
+@router.get("/{import_id}/categories")
+async def review_import_categories(
+    import_id: uuid.UUID, ctx: UserContextDep, service: ServiceDep
+) -> list[CategorySuggestion]:
+    return await service.category_suggestions(ctx, import_id)
+
+
+@router.post("/{import_id}/categories", status_code=204)
+async def apply_import_categories(
+    import_id: uuid.UUID,
+    body: ApprovedCategories,
+    ctx: UserContextDep,
+    service: ServiceDep,
+    request_id: RequestIdDep,
+) -> Response:
+    await service.approve_categories(ctx, import_id, body, request_id=request_id)
     return Response(status_code=204)

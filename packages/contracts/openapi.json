@@ -2603,6 +2603,97 @@
         }
       }
     },
+    "/api/v1/imports/{import_id}/categories": {
+      "get": {
+        "tags": [
+          "imports"
+        ],
+        "summary": "Review Import Categories",
+        "operationId": "review_import_categories_api_v1_imports__import_id__categories_get",
+        "parameters": [
+          {
+            "name": "import_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Import Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CategorySuggestion"
+                  },
+                  "title": "Response Review Import Categories Api V1 Imports  Import Id  Categories Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "imports"
+        ],
+        "summary": "Apply Import Categories",
+        "operationId": "apply_import_categories_api_v1_imports__import_id__categories_post",
+        "parameters": [
+          {
+            "name": "import_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Import Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApprovedCategories"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/merchant-rules": {
       "get": {
         "tags": [
@@ -3648,6 +3739,32 @@
         }
       }
     },
+    "/api/v1/reports/months": {
+      "get": {
+        "tags": [
+          "reports"
+        ],
+        "summary": "Get Report Months",
+        "description": "Recorded months across the ledger, including previous statement imports.",
+        "operationId": "get_report_months_api_v1_reports_months_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/MonthlyReport"
+                  },
+                  "type": "array",
+                  "title": "Response Get Report Months Api V1 Reports Months Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/conversations": {
       "get": {
         "tags": [
@@ -4134,7 +4251,8 @@
                     "enum": [
                       "english",
                       "hinglish",
-                      "gujarati"
+                      "gujarati",
+                      "auto"
                     ]
                   }
                 },
@@ -4155,6 +4273,50 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/VoiceTranscription"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/voice/messages/{message_id}/speech": {
+      "post": {
+        "tags": [
+          "voice"
+        ],
+        "summary": "Speak Message",
+        "operationId": "speak_message_api_v1_voice_messages__message_id__speech_post",
+        "parameters": [
+          {
+            "name": "message_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Message Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The saved assistant reply as MPEG audio.",
+            "content": {
+              "audio/mpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
                 }
               }
             }
@@ -4467,6 +4629,46 @@
         "title": "AccountUpdate",
         "description": "Omitted fields retain their values. An explicit null balanceAnchor clears the anchor.\n\nSetting or clearing balanceAnchor requires the account's last observed updatedAt in\nexpectedUpdatedAt.\n\nThere is no `currency`: an account's currency is fixed when it is created, so sending\none is rejected like any other unknown field."
       },
+      "ApprovedCategories": {
+        "properties": {
+          "changes": {
+            "items": {
+              "$ref": "#/components/schemas/ApprovedCategory"
+            },
+            "type": "array",
+            "maxItems": 5000,
+            "minItems": 1,
+            "title": "Changes"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "changes"
+        ],
+        "title": "ApprovedCategories"
+      },
+      "ApprovedCategory": {
+        "properties": {
+          "transactionId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Transactionid"
+          },
+          "categoryId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Categoryid"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "transactionId",
+          "categoryId"
+        ],
+        "title": "ApprovedCategory"
+      },
       "BalanceAnchor": {
         "properties": {
           "asOf": {
@@ -4713,6 +4915,47 @@
         ],
         "title": "CategoryRef",
         "description": "A compact reference to a category, as transactions and merchant rules show it."
+      },
+      "CategorySuggestion": {
+        "properties": {
+          "transactionId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Transactionid"
+          },
+          "occurredOn": {
+            "type": "string",
+            "format": "date",
+            "title": "Occurredon"
+          },
+          "merchant": {
+            "type": "string",
+            "title": "Merchant"
+          },
+          "current": {
+            "type": "string",
+            "title": "Current"
+          },
+          "suggested": {
+            "type": "string",
+            "title": "Suggested"
+          },
+          "categoryId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Categoryid"
+          }
+        },
+        "type": "object",
+        "required": [
+          "transactionId",
+          "occurredOn",
+          "merchant",
+          "current",
+          "suggested",
+          "categoryId"
+        ],
+        "title": "CategorySuggestion"
       },
       "CategoryTotal": {
         "properties": {
@@ -7352,6 +7595,54 @@
         ],
         "title": "MoneyAmount",
         "description": "An exact amount. `amount` is a decimal string; never parse it as a float."
+      },
+      "MonthlyReport": {
+        "properties": {
+          "start": {
+            "type": "string",
+            "format": "date",
+            "title": "Start"
+          },
+          "end": {
+            "type": "string",
+            "format": "date",
+            "title": "End"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "income": {
+            "$ref": "#/components/schemas/MoneyAmount"
+          },
+          "expense": {
+            "$ref": "#/components/schemas/MoneyAmount"
+          },
+          "net": {
+            "$ref": "#/components/schemas/MoneyAmount"
+          },
+          "currency": {
+            "type": "string",
+            "title": "Currency"
+          },
+          "transactionCount": {
+            "type": "integer",
+            "title": "Transactioncount"
+          }
+        },
+        "type": "object",
+        "required": [
+          "start",
+          "end",
+          "label",
+          "income",
+          "expense",
+          "net",
+          "currency",
+          "transactionCount"
+        ],
+        "title": "MonthlyReport",
+        "description": "One calendar month of live ledger activity in one currency."
       },
       "NoticeList": {
         "properties": {
@@ -10240,14 +10531,19 @@
           "enabled": {
             "type": "boolean",
             "title": "Enabled"
+          },
+          "speechOutputEnabled": {
+            "type": "boolean",
+            "title": "Speechoutputenabled"
           }
         },
         "type": "object",
         "required": [
-          "enabled"
+          "enabled",
+          "speechOutputEnabled"
         ],
         "title": "VoiceConfig",
-        "description": "Whether the authenticated chat should offer voice input."
+        "description": "Whether the authenticated chat should offer recording or spoken replies."
       },
       "VoiceTranscription": {
         "properties": {

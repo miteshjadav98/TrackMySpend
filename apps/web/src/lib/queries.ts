@@ -34,6 +34,7 @@ import type { ReportQuery } from "@/lib/report-filters";
 
 export const keys = {
   me: ["me"] as const,
+  voiceConfig: ["voice-config"] as const,
   conversations: ["conversations"] as const,
   conversation: (id: string) => ["conversation", id] as const,
   summary: (period: string) => ["summary", period] as const,
@@ -76,6 +77,15 @@ export function useMe() {
     queryKey: keys.me,
     queryFn: () => unwrap<MeView>(api.GET("/api/v1/me")),
     staleTime: 5 * 60_000,
+  });
+}
+
+export function useVoiceConfig() {
+  return useQuery({
+    queryKey: keys.voiceConfig,
+    queryFn: () => unwrap(api.GET("/api/v1/voice/config")),
+    staleTime: 30_000,
+    retry: false,
   });
 }
 

@@ -29,6 +29,7 @@ from finance_core.reports.schemas import (
     CurrencySummary,
     MerchantTotal,
     MetricComparison,
+    MonthlyReport,
     PeriodView,
     ReportOverview,
     SpendingSummary,
@@ -90,6 +91,8 @@ def trend_ranges(period: DateRange) -> tuple[str, list[DateRange]]:
 
 
 class ReportService:
+    """Read exact per-currency summaries and comparisons from the ledger."""
+
     def __init__(
         self,
         session: AsyncSession,
@@ -105,6 +108,45 @@ class ReportService:
         self._generation = generation
         self._ttl = cache_ttl_seconds
 
+    async def months(self, ctx: UserContext) -> list[MonthlyReport]:
+        """Aggregate by the transaction date, regardless of when the file was uploaded."""
+        month = func.to_char(Transaction.occurred_on, "YYYY-MM")
+        total = func.sum(Transaction.amount_minor)
+        rows = await self._session.execute(
+            select(
+                month,
+                Transaction.currency,
+                func.count(),
+                total.filter(Transaction.type == "expense"),
+                total.filter(Transaction.type == "income"),
+            )
+            .where(
+                Transaction.user_id == ctx.user_id,
+                Transaction.deleted_at.is_(None),
+                Transaction.type.in_(("income", "expense")),
+            )
+            .group_by(month, Transaction.currency)
+            .order_by(month.desc(), Transaction.currency)
+        )
+        results = []
+        for key, currency, count, spent, received in rows:
+            first = date.fromisoformat(f"{key}-01")
+            end = first.replace(day=calendar.monthrange(first.year, first.month)[1])
+            expense, income = int(spent or 0), int(received or 0)
+            results.append(
+                MonthlyReport(
+                    start=first,
+                    end=end,
+                    label=first.strftime("%B %Y"),
+                    currency=currency,
+                    transaction_count=count,
+                    expense=MoneyAmount.of(expense, currency, ctx.locale),
+                    income=MoneyAmount.of(income, currency, ctx.locale),
+                    net=MoneyAmount.of(income - expense, currency, ctx.locale),
+                )
+            )
+        return results
+
     async def summary(self, ctx: UserContext, period: DateRange) -> SpendingSummary:
         cache_key: str | None = None
         if self._redis is not None and self._generation is not None:
@@ -112,7 +154,7 @@ class ReportService:
                 generation = await self._generation.current(ctx.user_id)
                 cache_key = self._redis.key(
                     "summary", _CACHE_VERSION, ctx.user_id, generation,
-                    period.start.isoformat(), period.end.isoformat(),
+                    period.start.isoformat(), period.end.isoformat(), period.label,
                     ctx.base_currency, ctx.locale,
                 )  # fmt: skip
                 cached = await self._redis.get(cache_key)
@@ -145,6 +187,7 @@ class ReportService:
                     generation,
                     period.start.isoformat(),
                     period.end.isoformat(),
+                    period.label,
                     ctx.base_currency,
                     ctx.locale,
                 )
@@ -294,13 +337,7 @@ class ReportService:
         period_view = PeriodView(start=period.start, end=period.end, label=period.label)
         for report in reports:
             report.insights = build_insights(report, period_view, ctx.locale)
-        reports.sort(
-            key=lambda item: (
-                item.currency != ctx.base_currency,
-                -item.expense.current.amount_minor,
-                item.currency,
-            )
-        )
+        reports.sort(key=lambda item: (item.currency != ctx.base_currency, item.currency))
         return ReportOverview(
             period=PeriodView(start=period.start, end=period.end, label=period.label),
             comparison_period=PeriodView(
@@ -483,7 +520,7 @@ class ReportService:
             )
             for currency, kinds in buckets.items()
         ]
-        summaries.sort(key=lambda s: (s.currency != ctx.base_currency, -s.expense.amount_minor))
+        summaries.sort(key=lambda item: (item.currency != ctx.base_currency, item.currency))
         return SpendingSummary(
             period=PeriodView(start=period.start, end=period.end, label=period.label),
             base_currency=ctx.base_currency,

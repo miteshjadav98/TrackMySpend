@@ -38,6 +38,7 @@ _interaction_adapter: TypeAdapter[Interaction] = TypeAdapter(Interaction)
 class HistoryItem:
     role: Literal["user", "assistant"]
     text: str
+    reply_language: str | None = None
 
 
 def _encode_cursor(moment: datetime, row_id: uuid.UUID) -> str:
@@ -188,15 +189,34 @@ class ConversationService:
         rows = list(reversed(rows[:limit]))
         return MessagePage(items=[message_view(r) for r in rows], has_more=has_more)
 
+    async def completed_assistant_message(
+        self, user_id: uuid.UUID, message_id: uuid.UUID
+    ) -> Message:
+        """Read a saved assistant reply visible to this user."""
+        message = await self._session.scalar(
+            select(Message)
+            .join(Conversation, Message.conversation_id == Conversation.id)
+            .where(
+                Message.id == message_id,
+                Message.user_id == user_id,
+                Conversation.user_id == user_id,
+                Message.role == "assistant",
+                Message.status == "completed",
+            )
+        )
+        if message is None:
+            raise NotFoundError("Assistant reply not found.")
+        return message
+
     async def history_window(
         self, conversation_id: uuid.UUID, *, limit: int, exclude_id: uuid.UUID | None = None
     ) -> list[HistoryItem]:
-        """Bounded, text-only history for the model. The transcript stays the source of truth."""
+        """Bounded transcript text and reply language for the next turn."""
         if limit <= 0:
             return []
-        stmt = select(Message.role, Message.content).where(
-            Message.conversation_id == conversation_id, Message.status == "completed"
-        )
+        stmt = select(
+            Message.role, Message.content, Message.meta["assistantLanguage"].as_string()
+        ).where(Message.conversation_id == conversation_id, Message.status == "completed")
         if exclude_id is not None:
             stmt = stmt.where(Message.id != exclude_id)
         rows = (
@@ -205,8 +225,12 @@ class ConversationService:
             )
         ).all()
         return [
-            HistoryItem(role="assistant" if role == "assistant" else "user", text=content[:500])
-            for role, content in reversed(rows)
+            HistoryItem(
+                role="assistant" if role == "assistant" else "user",
+                text=content[:500],
+                reply_language=reply_language,
+            )
+            for role, content, reply_language in reversed(rows)
         ]
 
     async def find_user_message(

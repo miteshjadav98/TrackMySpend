@@ -2,18 +2,26 @@ import type { ProfileView } from "@moneymoney/contracts";
 
 export type VoiceLanguage = ProfileView["assistantLanguage"];
 
+export type RecordingLanguage = VoiceLanguage | "auto";
+
+export const spokenLanguageNames = { "en-IN": "English", "hi-IN": "हिन्दी", "gu-IN": "ગુજરાતી" };
+export type SpokenLanguage = keyof typeof spokenLanguageNames;
+
 export const voiceCopy = {
   english: {
     language: "Recording language",
+    auto: "Auto-detect",
     record: "Record",
     finish: "Stop and transcribe",
     cancel: "Cancel",
+    retryGujarati: "Retry in ગુજરાતી",
     retry: "Retry transcription",
     again: "Re-record",
     requesting: "Waiting for microphone access…",
     recording: "Recording… up to 45 seconds",
     transcribing: "Transcribing recording…",
     review: "Review and edit the transcript before sending.",
+    detected: "Detected language",
     restore: "Your previous draft will return when you send or discard this transcript.",
     discard: "Discard transcript",
     permission: "Allow microphone access in your browser settings, then try again.",
@@ -22,6 +30,7 @@ export const voiceCopy = {
     offline: "Reconnect to the internet to transcribe a recording.",
     limit: "Record a shorter clip, up to 45 seconds and 8 MB.",
     audio: "This recording could not be read. Record a new clip.",
+    detection: "Choose a recording language and try again.",
     empty: "No speech was recognised. Try recording again and speak clearly.",
     timeout: "Transcription took too long. Retry the recording.",
     quota: "Voice is busy. Wait a moment, then retry.",
@@ -30,15 +39,18 @@ export const voiceCopy = {
   },
   hinglish: {
     language: "Recording ki bhasha",
+    auto: "Bhasha apne aap pehchanein",
     record: "Record karein",
     finish: "Rokein aur text banayein",
     cancel: "Cancel karein",
+    retryGujarati: "ગુજરાતી mein phir try karein",
     retry: "Phir text banayein",
     again: "Phir record karein",
     requesting: "Microphone ki permission ka intezar hai…",
     recording: "Recording ho rahi hai… 45 second tak",
     transcribing: "Recording se text ban raha hai…",
     review: "Bhejne se pehle text dekhein aur zarurat ho to edit karein.",
+    detected: "Pehchani gayi bhasha",
     restore: "Yeh text bhejne ya hatane ke baad aapka pehle ka draft wapas aa jayega.",
     discard: "Recording ka text hatayein",
     permission: "Browser settings mein microphone ki permission dein, phir try karein.",
@@ -47,6 +59,7 @@ export const voiceCopy = {
     offline: "Recording se text banane ke liye internet se dobara connect karein.",
     limit: "Chhoti clip record karein, 45 second aur 8 MB tak.",
     audio: "Yeh recording padh nahi paaye. Nayi clip record karein.",
+    detection: "Recording ki bhasha chunein aur phir try karein.",
     empty: "Kuch sunai nahi diya. Saaf bolkar phir record karein.",
     timeout: "Text banane mein zyada waqt laga. Dobara try karein.",
     quota: "Voice abhi busy hai. Thodi der baad try karein.",
@@ -55,15 +68,18 @@ export const voiceCopy = {
   },
   gujarati: {
     language: "રેકોર્ડિંગની ભાષા",
+    auto: "ભાષા આપમેળે ઓળખો",
     record: "રેકોર્ડ કરો",
     finish: "અટકાવો અને લખાણ બનાવો",
     cancel: "રદ કરો",
+    retryGujarati: "ગુજરાતીમાં ફરી પ્રયાસ કરો",
     retry: "ફરી લખાણ બનાવો",
     again: "ફરી રેકોર્ડ કરો",
     requesting: "માઇક્રોફોનની પરવાનગીની રાહ જોઈ રહ્યા છીએ…",
     recording: "રેકોર્ડિંગ થઈ રહ્યું છે… 45 સેકન્ડ સુધી",
     transcribing: "રેકોર્ડિંગમાંથી લખાણ બની રહ્યું છે…",
     review: "મોકલતાં પહેલાં લખાણ તપાસો અને જરૂર હોય તો સુધારો.",
+    detected: "ઓળખાયેલી ભાષા",
     restore: "આ લખાણ મોકલ્યા કે કાઢ્યા પછી તમારો અગાઉનો ડ્રાફ્ટ પાછો આવશે.",
     discard: "રેકોર્ડિંગનું લખાણ કાઢો",
     permission: "બ્રાઉઝરની સેટિંગ્સમાં માઇક્રોફોનની પરવાનગી આપો અને ફરી પ્રયાસ કરો.",
@@ -72,6 +88,7 @@ export const voiceCopy = {
     offline: "રેકોર્ડિંગમાંથી લખાણ બનાવવા ઇન્ટરનેટ સાથે ફરી જોડાઓ.",
     limit: "45 સેકન્ડ અને 8 MB સુધીની ટૂંકી ક્લિપ રેકોર્ડ કરો.",
     audio: "આ રેકોર્ડિંગ વાંચી શકાયું નહીં. નવી ક્લિપ રેકોર્ડ કરો.",
+    detection: "રેકોર્ડિંગની ભાષા પસંદ કરીને ફરી પ્રયાસ કરો.",
     empty: "અવાજ ઓળખાયો નહીં. સ્પષ્ટ બોલીને ફરી રેકોર્ડ કરો.",
     timeout: "લખાણ બનાવવામાં વધુ સમય લાગ્યો. ફરી પ્રયાસ કરો.",
     quota: "વૉઇસ સેવા વ્યસ્ત છે. થોડી વાર પછી ફરી પ્રયાસ કરો.",
@@ -82,4 +99,4 @@ export const voiceCopy = {
 
 export type VoiceError =
   | "permission" | "unsupported" | "microphone" | "offline" | "limit" | "audio"
-  | "empty" | "timeout" | "quota" | "failure" | "signIn";
+  | "detection" | "empty" | "timeout" | "quota" | "failure" | "signIn";

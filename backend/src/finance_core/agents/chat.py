@@ -31,12 +31,18 @@ from finance_core.agents.events import (
     TurnResult,
     TurnStartedEvent,
 )
+from finance_core.agents.reply_language import (
+    detect_reply_language,
+    is_reply_language,
+    stored_reply_language,
+)
 from finance_core.agents.runtime import FinanceAgent, ThreadState
 from finance_core.cache.primitives import DistributedLock, LockBusyError, LockHandle, RateLimiter
 from finance_core.conversations.models import Message
 from finance_core.conversations.schemas import ConversationDetail
 from finance_core.conversations.service import (
     ConversationService,
+    HistoryItem,
     conversation_view,
     message_view,
     parse_ui,
@@ -57,6 +63,7 @@ from finance_core.money import (
     parse_amount,
     to_minor,
 )
+from finance_core.users.context import AssistantLanguage
 from finance_core.users.service import UserService
 from finance_core.workflows.replies import DEFAULT_SUGGESTIONS
 from finance_core.workflows.state import AgentDeps, TurnContext
@@ -65,6 +72,7 @@ logger = logging.getLogger(__name__)
 
 EventSink = Callable[[TurnEvent], Awaitable[None]]
 _pending_adapter: TypeAdapter[PendingInteraction] = TypeAdapter(PendingInteraction)
+_LANGUAGE_HISTORY_WINDOW = 8
 
 
 class TurnFailedError(DomainError):
@@ -128,6 +136,18 @@ def _response_label(pending: dict[str, Any], response: InteractionResponse, loca
             except MoneyError:
                 pass
     return value[:200]
+
+
+def _conversation_language(
+    history: list[HistoryItem], fallback: AssistantLanguage
+) -> AssistantLanguage:
+    for message in reversed(history):
+        if is_reply_language(message.reply_language):
+            return message.reply_language
+        # Existing conversation rows predate explicit language metadata.
+        if language := detect_reply_language(message.text):
+            return language
+    return fallback
 
 
 class ChatService:
@@ -221,16 +241,27 @@ class ChatService:
             text, content, meta, resume = self._interpret(request, state.pending, user_ctx.locale)
             async with self._deps.session_factory() as session:
                 conversations = ConversationService(session, clock=self._deps.clock)
+                history = await conversations.history_window(
+                    conversation_id,
+                    limit=max(settings.agent_history_window, _LANGUAGE_HISTORY_WINDOW),
+                    exclude_id=existing.id if existing is not None else None,
+                )
+                explicit = (
+                    detect_reply_language(text) if isinstance(request.input, TextInput) else None
+                )
+                language = (
+                    stored_reply_language(existing.meta if existing is not None else None)
+                    or explicit
+                    or _conversation_language(history, user_ctx.assistant_language)
+                )
                 row, _ = await conversations.add_user_message(
                     user_id=user_id,
                     conversation_id=conversation_id,
                     client_message_id=request.client_message_id,
                     content=content,
-                    meta=meta,
+                    meta={**(meta or {}), "assistantLanguage": language},
                 )
-                history = await conversations.history_window(
-                    conversation_id, limit=settings.agent_history_window, exclude_id=row.id
-                )
+                language = stored_reply_language(row.meta) or language
                 user_view = message_view(row)
 
             graph_input: dict[str, Any] | Command[Any]
@@ -240,7 +271,12 @@ class ChatService:
                 graph_input = {
                     "user_text": text,
                     "message_id": str(row.id),
-                    "history": [{"role": h.role, "text": h.text} for h in history],
+                    "history": [
+                        {"role": h.role, "text": h.text}
+                        for h in history[-settings.agent_history_window :]
+                    ]
+                    if settings.agent_history_window
+                    else [],
                 }
             context = TurnContext(
                 user_id=user_id,
@@ -248,7 +284,7 @@ class ChatService:
                 base_currency=user_ctx.base_currency,
                 timezone=user_ctx.timezone,
                 locale=user_ctx.locale,
-                assistant_language=user_ctx.assistant_language,
+                assistant_language=language,
                 today=user_ctx.today(self._deps.clock),
                 request_id=request_id,
             )
@@ -296,6 +332,7 @@ class ChatService:
                 "source": outcome.source,
                 "outcome": outcome.outcome,
                 "degraded": outcome.degraded,
+                "assistantLanguage": turn.context.assistant_language,
             }
             assistant = await self._save_assistant(
                 turn.context, turn.user_message_id, content, ui, meta
@@ -386,6 +423,10 @@ class ChatService:
         state: ThreadState,
     ) -> TurnResult:
         content, ui, pending = self._assistant_payload(state.pending, state.reply)
+        meta: dict[str, Any] = {"recovered": True}
+        language = stored_reply_language(user_message.meta) or detect_reply_language(content)
+        if language is not None:
+            meta["assistantLanguage"] = language
         async with self._deps.session_factory() as session:
             conversations = ConversationService(session, clock=self._deps.clock)
             row = await conversations.add_assistant_message(
@@ -394,7 +435,7 @@ class ChatService:
                 reply_to_id=user_message.id,
                 content=content,
                 ui=ui,
-                meta={"recovered": True},
+                meta=meta,
             )
         logger.warning("recovered a turn whose reply was not persisted")
         return TurnResult(

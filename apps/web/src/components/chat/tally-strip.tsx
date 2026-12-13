@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 
 import { AnimatedMoney } from "@/components/chat/animated-money";
 import { useMe, useSummary } from "@/lib/queries";
@@ -10,7 +10,7 @@ import { useMe, useSummary } from "@/lib/queries";
  * figures roll forward and the change is called out, so every entry visibly lands in
  * the books.
  */
-export function TallyStrip() {
+export function TallyStrip({ children }: { children?: ReactNode }) {
   const me = useMe();
   const summary = useSummary("this_month");
   const locale = me.data?.profile.locale ?? "en-IN";
@@ -39,9 +39,9 @@ export function TallyStrip() {
   return (
     <section
       aria-label="This month so far"
-      className="flex flex-wrap items-end gap-x-8 gap-y-2 border-b border-line bg-surface px-5 py-3 md:px-8"
+      className="flex flex-wrap items-end gap-x-3 gap-y-2 border-b border-line bg-surface px-4 py-2.5 md:gap-x-8 md:px-8"
     >
-      <div className="min-w-0">
+      <div className="min-w-0 [overflow-wrap:anywhere]">
         <p className="text-xs font-semibold tracking-wide text-ink-faint uppercase">
           {summary.data?.period.label ?? "This month"} · spent
         </p>
@@ -50,7 +50,7 @@ export function TallyStrip() {
             minor={spent}
             currency={base}
             locale={locale}
-            className="figure text-[1.9rem] leading-none font-semibold text-ink"
+            className="figure text-xl md:text-[1.9rem] leading-none font-semibold text-ink"
           />
           {delta ? (
             <span className="rise-in rounded-full bg-turmeric-wash px-2 py-0.5 text-xs font-semibold text-turmeric-ink">
@@ -59,7 +59,7 @@ export function TallyStrip() {
           ) : null}
         </div>
       </div>
-      <div>
+      <div className="min-w-0 [overflow-wrap:anywhere]">
         <p className="text-xs font-semibold tracking-wide text-ink-faint uppercase">Received</p>
         <AnimatedMoney
           minor={received}
@@ -73,6 +73,7 @@ export function TallyStrip() {
           Also: {others.map((c) => `${c.expense.formatted} spent in ${c.currency}`).join(", ")}
         </p>
       ) : null}
+      {children}
     </section>
   );
 }

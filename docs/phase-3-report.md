@@ -52,7 +52,7 @@ as built, and this ticket (08) as the documentation.
 
 - Migrations `0008` to `0011`: friends and invites, shared expenses and shares (plus
   `transactions.shared_expense_id`), settlements, notices.
-- New endpoints are listed in the [README](../README.md#api-endpoints-added-in-phase-3), with
+- New endpoints are listed in the [development guide](development.md#api-endpoints-added-in-phase-3), with
   a walk-through for trying sharing locally with two users.
 - New web pages: Friends (`/friends`) and a friend's detail (`/friends/[id]`).
 - New audit actions are recorded for every friend, invite, shared expense and settlement

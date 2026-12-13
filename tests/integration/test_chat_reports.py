@@ -136,10 +136,17 @@ async def test_report_abandons_old_clarification_and_ignores_provider_amounts(
     assert (await client.get("/api/v1/transactions")).json()["items"] == []
 
 
-async def test_invalid_report_range_is_not_silently_replaced(client: httpx.AsyncClient) -> None:
+@pytest.mark.parametrize(
+    "request_text",
+    ["show spending trend", "how much did I spend", "list my transactions"],
+)
+async def test_invalid_report_range_is_not_silently_replaced(
+    client: httpx.AsyncClient, request_text: str
+) -> None:
     await register(client)
-    result = await say(
-        client, await new_conversation(client), "show spending trend from 2026-10-24 to 2026-10-01"
-    )
+    conversation = await new_conversation(client)
+    result = await say(client, conversation, f"{request_text} from 2026-10-24 to 2026-10-01")
     assert "invalid" in result["assistantMessage"]["content"]
-    assert all(item["type"] != "report" for item in result["assistantMessage"]["ui"])
+    assert all(item["type"] == "suggestions" for item in result["assistantMessage"]["ui"])
+    corrected = await say(client, conversation, "how much did I spend this month?")
+    assert corrected["assistantMessage"]["ui"][0]["type"] == "summary"
