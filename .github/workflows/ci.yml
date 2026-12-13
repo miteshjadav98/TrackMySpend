@@ -51,8 +51,8 @@ jobs:
         run: uv sync --all-packages --frozen
       - name: Lint and format
         run: |
-          uv run ruff check backend apps/api tests
-          uv run ruff format --check backend apps/api tests
+          uv run ruff check backend apps/api apps/mcp-server tests
+          uv run ruff format --check backend apps/api apps/mcp-server tests
       - name: Type check (mypy --strict)
         run: uv run mypy
       - name: Architecture rules
