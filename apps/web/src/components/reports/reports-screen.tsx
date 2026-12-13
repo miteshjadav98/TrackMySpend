@@ -7,6 +7,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { type FormEvent, useState, useTransition } from "react";
 
 import { Button } from "@/components/ui/button";
+import { MonthlyReports, useMonths } from "@/components/reports/monthly-reports";
 import { ReportCharts } from "@/components/reports/report-charts";
 import { reportTransactionsHref } from "@/lib/report-links";
 import { Field, Input, Select } from "@/components/ui/field";
@@ -116,6 +117,7 @@ export function ReportsScreen() {
   const today = reportToday(me.data?.profile.timezone ?? "Asia/Kolkata");
   const filters = readReportFilters(params, today);
   const report = useReport(filters.query);
+  const months = useMonths();
   const data = report.data;
   const currency = filters.currency ?? data?.baseCurrency ?? me.data?.profile.baseCurrency ?? "INR";
   // Keep the base currency visible even if this period only has foreign-currency transactions.
@@ -158,7 +160,7 @@ export function ReportsScreen() {
             <p className="mt-2 max-w-xl text-sm text-ink-soft">A clear view of what came in and what went out. Every currency stays separate.</p>
           </div>
           <Button icon={<RefreshCw aria-hidden className="size-4" />} busy={report.isFetching}
-            onClick={() => report.refetch()}>Refresh report</Button>
+            onClick={() => { void report.refetch(); void months.refetch(); }}>Refresh report</Button>
         </header>
 
         {filters.warning ? <p role="alert" className="mt-5 rounded-xl border border-line-strong bg-sky-wash p-4 text-sm text-sky-ink">{filters.warning}</p> : null}
@@ -189,12 +191,14 @@ export function ReportsScreen() {
             <p className="mt-3 text-xs text-ink-faint">Includes the current month to date. Dates are saved in the link.</p> : null}
         </section>
 
+        {months.isError ? <p role="alert" className="mt-4 text-sm text-danger">Monthly reports could not load. Refresh to try again.</p> : null}
+        <MonthlyReports rows={months.data ?? []} selected={filters.query.month ? filters.query.month + currency : undefined} />
         <div aria-busy={report.isFetching || navigating}>
           {report.isPending ? <p role="status" className="py-16 text-center text-ink-soft">Loading your report…</p>
             : report.isError ? <section role="alert" className="mt-6 rounded-[var(--radius-card)] border border-line bg-surface p-8 text-center">
               <h2 className="display text-lg font-semibold">Couldn&apos;t load this report</h2>
               <p className="mt-2 text-sm text-ink-soft">{report.error.message}</p>
-              <Button className="mt-4" onClick={() => report.refetch()}>Try again</Button>
+              <Button className="mt-4" onClick={() => { void report.refetch(); void months.refetch(); }}>Try again</Button>
             </section> : data ? <>
               <div className="mt-6 flex flex-wrap items-end justify-between gap-2">
                 <div>
@@ -203,7 +207,9 @@ export function ReportsScreen() {
                 </div>
                 <p className="text-sm text-ink-faint">{data.transactionCount.toLocaleString(locale)} {data.transactionCount === 1 ? "transaction" : "transactions"} across all currencies</p>
               </div>
-              {data.transactionCount === 0 ? <EmptyReport /> : selected ? <>
+              {data.transactionCount === 0 ? (months.data?.length ?
+                <p className="mt-4 text-sm text-ink-soft">No income or expenses in this period. Choose a recorded month above.</p>
+                : <EmptyReport />) : selected ? <>
                 <p className="mt-5 text-sm font-medium text-ink-soft">Showing {currency} · amounts are never converted or combined</p>
                 <div className="mt-3 grid gap-4 lg:grid-cols-3">
                   <MetricCard label="Spent" metric={selected.expense} locale={locale} icon={<ArrowUpRight aria-hidden className="size-4" />}

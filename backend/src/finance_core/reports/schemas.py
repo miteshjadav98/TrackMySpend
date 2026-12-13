@@ -114,3 +114,10 @@ class ReportOverview(ApiModel):
     transaction_count: int
     generated_at: datetime
     data_source: str = "Transactions recorded in MoneyMoney"
+
+
+class MonthlyReport(TrendBucket):
+    """One calendar month of live ledger activity in one currency."""
+
+    currency: str
+    transaction_count: int

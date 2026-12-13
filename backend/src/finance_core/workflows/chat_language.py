@@ -103,6 +103,11 @@ _COPY: dict[str, tuple[str, str, str]] = {
     ),
     "expense": ("Expense", "Kharcha", "ખર્ચ"),
     "income": ("Income", "Aamdani", "આવક"),
+    "invalid_report_period": (
+        "That date range is invalid. Choose a start date and an end date up to five years later.",
+        "Yeh date range sahi nahi hai. Shuru aur aakhri tareekh ke beech zyada se zyada paanch saal rakhein.",
+        "આ તારીખો માન્ય નથી. શરૂઆત અને અંતની તારીખ વચ્ચે વધુમાં વધુ પાંચ વર્ષ રાખો.",
+    ),
     "report_ready": (
         "Your {currency} report for {start} to {end} is below.",
         "{start} se {end} tak ki {currency} report neeche hai.",

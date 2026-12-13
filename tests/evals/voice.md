@@ -36,6 +36,10 @@ test configuration.
 uv run python -m tests.evals.run_voice --manifest /path/to/manifest.json --output /path/to/result.json
 ```
 
+Run the same command with `--auto-detect` and a separate output path to assess the default
+recording mode. This run requires the detected language and exact financial fields to match.
+Both modes score the transcript as a fresh chat turn using the default English profile.
+
 Every fixture must recover the expected intent, type, exact amount, currency and account
 names through transcription and chat understanding. The report records the case, speaker
 ID, noise condition, speech provider, model, region, latency and failure stage. It contains

@@ -51,7 +51,7 @@ React `<Activity>`, so a one-shot guard broke the second visit).
 
 - Migrations `0002` to `0007`: merchant rules, accounts, an index for rule listing, password
   reset tokens, transaction accounts, and transfers.
-- New endpoints are listed in the [README](../README.md#api-endpoints-added-in-phase-2).
+- New endpoints are listed in the [development guide](development.md#api-endpoints-added-in-phase-2).
   New settings: `WEB_BASE_URL` and two reset rate limits.
 - New audit actions: `merchant_rule.changed`, `merchant_rule.forgotten`, `account.created`,
   `account.updated`, `account.archived`, `account.unarchived`, `auth.session_revoked`,

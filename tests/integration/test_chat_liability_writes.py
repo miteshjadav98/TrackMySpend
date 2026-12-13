@@ -59,7 +59,7 @@ async def test_card_bill_uses_owned_accounts_and_fixed_currency_then_saves_only_
         await client.patch("/api/v1/me/profile", json={"assistantLanguage": "gujarati"})
     ).status_code == 200
     conversation = await new_conversation(client)
-    text = "Prepare my bill"
+    text = "મારું બિલ તૈયાર કરો"
     llm.delegate = _LiabilityScript(
         text,
         TurnUnderstanding(
@@ -158,7 +158,7 @@ async def test_loan_plan_clarification_survives_restart(
     loan = await _account(client, "Home Loan", kind="loan")
     await client.patch("/api/v1/me/profile", json={"assistantLanguage": "hinglish"})
     conversation = await new_conversation(client)
-    text = "Plan reminder"
+    text = "Mujhe mera loan plan chahiye"
     llm.delegate = _LiabilityScript(
         text,
         TurnUnderstanding(

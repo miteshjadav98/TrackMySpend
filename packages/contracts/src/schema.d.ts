@@ -735,6 +735,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/imports/{import_id}/categories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Review Import Categories */
+        get: operations["review_import_categories_api_v1_imports__import_id__categories_get"];
+        put?: never;
+        /** Apply Import Categories */
+        post: operations["apply_import_categories_api_v1_imports__import_id__categories_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/merchant-rules": {
         parameters: {
             query?: never;
@@ -898,6 +916,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/reports/months": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Report Months
+         * @description Recorded months across the ledger, including previous statement imports.
+         */
+        get: operations["get_report_months_api_v1_reports_months_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/conversations": {
         parameters: {
             query?: never;
@@ -1004,6 +1042,23 @@ export interface paths {
         put?: never;
         /** Transcribe */
         post: operations["transcribe_api_v1_voice_transcriptions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/voice/messages/{message_id}/speech": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Speak Message */
+        post: operations["speak_message_api_v1_voice_messages__message_id__speech_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1126,6 +1181,24 @@ export interface components {
             /** Expectedupdatedat */
             expectedUpdatedAt?: string | null;
         };
+        /** ApprovedCategories */
+        ApprovedCategories: {
+            /** Changes */
+            changes: components["schemas"]["ApprovedCategory"][];
+        };
+        /** ApprovedCategory */
+        ApprovedCategory: {
+            /**
+             * Transactionid
+             * Format: uuid
+             */
+            transactionId: string;
+            /**
+             * Categoryid
+             * Format: uuid
+             */
+            categoryId: string;
+        };
         /**
          * BalanceAnchor
          * @description Start-of-day balance in account currency minor units. Negative means overdraft or credit.
@@ -1227,6 +1300,30 @@ export interface components {
             name: string;
             /** Icon */
             icon: string | null;
+        };
+        /** CategorySuggestion */
+        CategorySuggestion: {
+            /**
+             * Transactionid
+             * Format: uuid
+             */
+            transactionId: string;
+            /**
+             * Occurredon
+             * Format: date
+             */
+            occurredOn: string;
+            /** Merchant */
+            merchant: string;
+            /** Current */
+            current: string;
+            /** Suggested */
+            suggested: string;
+            /**
+             * Categoryid
+             * Format: uuid
+             */
+            categoryId: string;
         };
         /** CategoryTotal */
         CategoryTotal: {
@@ -2216,6 +2313,31 @@ export interface components {
             currency: string;
             /** Formatted */
             formatted: string;
+        };
+        /**
+         * MonthlyReport
+         * @description One calendar month of live ledger activity in one currency.
+         */
+        MonthlyReport: {
+            /**
+             * Start
+             * Format: date
+             */
+            start: string;
+            /**
+             * End
+             * Format: date
+             */
+            end: string;
+            /** Label */
+            label: string;
+            income: components["schemas"]["MoneyAmount"];
+            expense: components["schemas"]["MoneyAmount"];
+            net: components["schemas"]["MoneyAmount"];
+            /** Currency */
+            currency: string;
+            /** Transactioncount */
+            transactionCount: number;
         };
         /**
          * NoticeList
@@ -3233,11 +3355,13 @@ export interface components {
         };
         /**
          * VoiceConfig
-         * @description Whether the authenticated chat should offer voice input.
+         * @description Whether the authenticated chat should offer recording or spoken replies.
          */
         VoiceConfig: {
             /** Enabled */
             enabled: boolean;
+            /** Speechoutputenabled */
+            speechOutputEnabled: boolean;
         };
         /**
          * VoiceTranscription
@@ -5136,6 +5260,70 @@ export interface operations {
             };
         };
     };
+    review_import_categories_api_v1_imports__import_id__categories_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                import_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CategorySuggestion"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    apply_import_categories_api_v1_imports__import_id__categories_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                import_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApprovedCategories"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_merchant_rules_api_v1_merchant_rules_get: {
         parameters: {
             query?: {
@@ -5585,6 +5773,26 @@ export interface operations {
             };
         };
     };
+    get_report_months_api_v1_reports_months_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MonthlyReport"][];
+                };
+            };
+        };
+    };
     list_conversations_api_v1_conversations_get: {
         parameters: {
             query?: {
@@ -5885,7 +6093,7 @@ export interface operations {
                     /** Format: binary */
                     audio: string;
                     /** @enum {string} */
-                    language: "english" | "hinglish" | "gujarati";
+                    language: "english" | "hinglish" | "gujarati" | "auto";
                 };
             };
         };
@@ -5897,6 +6105,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["VoiceTranscription"];
+                };
+            };
+        };
+    };
+    speak_message_api_v1_voice_messages__message_id__speech_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                message_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The saved assistant reply as MPEG audio. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "audio/mpeg": string;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

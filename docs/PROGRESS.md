@@ -1,6 +1,12 @@
 # Build progress
 
-Living build history. The latest checkpoint is at the end of the Phase 5 section.
+## Statement and voice MVP · 13 December 2026
+
+- Import text PDFs, review suggested categories and open historical months from Reports.
+- Control voice language from the chat header and retry a recording in Gujarati.
+- Try the [synthetic statement walkthrough](../README.md#trying-a-statement-import-locally) or follow the [development guide](development.md).
+
+The entries below record earlier milestones.
 
 ## Done
 
@@ -400,3 +406,20 @@ Ticket 08's fixes, benchmark runner, raw synthetic evaluation evidence, and fina
 report are committed and integrated locally into `phase-6/integration`. The branch
 has not been published during this work. Hosted CI, the consented voice evaluation,
 and owner acceptance remain the release gates before a main-branch merge.
+
+### Adaptive voice preview — 6 December 2026
+
+On `phase-6/adaptive-voice`, chat follows clear language changes in sent text and retains
+that language through short answers and confirmations. Dictation defaults to auto-detection,
+shows the detected language during transcript review, and keeps explicit language selection
+available. The local preview also enables on-demand **Read aloud** and opt-in **Speak replies**.
+
+The backend passed 972 tests with two live Gemini tests skipped. All 47 Chrome tests passed
+against the production build. Python and web static checks passed, and the API contracts
+were regenerated.
+
+Live Google synthesis produced MP3 audio in all three supported languages. Auto-detection
+identified the synthetic English and Hindi samples and mislabeled the Gujarati sample as
+Hindi. Explicit Gujarati recognition preserved the Gujarati script and the ₹350 amount.
+The consented speech evaluation now supports `--auto-detect`. That evaluation and owner
+acceptance remain pending.

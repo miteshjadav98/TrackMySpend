@@ -14,6 +14,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, ValidationError
 
+from finance_core.agents.reply_language import detect_reply_language
 from finance_core.config import Settings
 from finance_core.errors import DomainError
 from finance_core.google_speech import GoogleSpeechTranscriber
@@ -140,7 +141,9 @@ def _load(path: Path) -> Manifest:
     return manifest
 
 
-async def evaluate(manifest: Manifest, directory: Path, settings: Settings) -> dict:
+async def evaluate(
+    manifest: Manifest, directory: Path, settings: Settings, *, auto_detect: bool = False
+) -> dict:
     """Run STT, then the same understanding and reconciliation used for typed chat."""
     assert settings.gcp_project
     speech = GoogleSpeechTranscriber(
@@ -162,14 +165,18 @@ async def evaluate(manifest: Manifest, directory: Path, settings: Settings) -> d
             stage = "transcription"
             started = time.perf_counter()
             try:
-                spoken = await speech.transcribe(audio, SPEECH_LANGUAGES[language])
+                spoken = await speech.transcribe(
+                    audio, "auto" if auto_detect else SPEECH_LANGUAGES[language]
+                )
             finally:
                 latency = round((time.perf_counter() - started) * 1000, 1)
                 latencies.append(latency)
                 score["speechMs"] = latency
+            score["languageMatched"] = spoken.language == SPEECH_LANGUAGES[language]
             stage = "understanding"
+            reply_language = detect_reply_language(spoken.transcript) or "english"
             result = await llm.understand(
-                replace(_request(spoken.transcript), assistant_language=language)
+                replace(_request(spoken.transcript), assistant_language=reply_language)
             )
             final = result.understanding
             if result.source != "rules":
@@ -195,11 +202,13 @@ async def evaluate(manifest: Manifest, directory: Path, settings: Settings) -> d
         "provider": "google-cloud-speech-v2",
         "model": settings.voice_model,
         "region": settings.voice_location,
+        "autoDetect": auto_detect,
         "speechP50Ms": statistics.median(latencies) if latencies else None,
         "speechP95Ms": statistics.quantiles(latencies, n=20, method="inclusive")[18]
         if len(latencies) > 1
         else None,
         "exact": sum(item["outcome"] == "exact" for item in scores),
+        "languageMatched": sum(item.get("languageMatched") is True for item in scores),
         "total": len(scores),
         "fixtures": scores,
     }
@@ -211,6 +220,7 @@ def main() -> None:
     parser.add_argument("--env-file", default=".env")
     parser.add_argument("--output", type=Path)
     parser.add_argument("--scripts", action="store_true")
+    parser.add_argument("--auto-detect", action="store_true")
     args = parser.parse_args()
     if args.scripts:
         for case, (language, script, _) in _CASES.items():
@@ -225,8 +235,14 @@ def main() -> None:
         parser.error("The manifest or Google Speech/Vertex configuration is invalid.")
     except ValueError as error:
         parser.error(str(error))
-    report = asyncio.run(evaluate(manifest, args.manifest.parent, settings))
+    report = asyncio.run(
+        evaluate(manifest, args.manifest.parent, settings, auto_detect=args.auto_detect)
+    )
     args.output.write_text(json.dumps(report, indent=2) + "\n")
+    if args.auto_detect and report["languageMatched"] != report["total"]:
+        raise SystemExit(
+            f"Detected language matched {report['languageMatched']}/{report['total']} fixtures."
+        )
     if report["exact"] != report["total"]:
         raise SystemExit(f"Exact fields matched {report['exact']}/{report['total']} fixtures.")
     print(f"Exact fields matched {report['exact']}/{report['total']} fixtures.")

@@ -3,6 +3,7 @@
 import type { ImportSummary } from "@moneymoney/contracts";
 import { useState } from "react";
 
+import { CategoryReview } from "@/components/imports/category-review";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { useToast } from "@/components/ui/toast";
@@ -28,9 +29,10 @@ export function ImportsDialog({
   onReview: (importId: string) => void;
 }) {
   const imports = useImports(open);
+  const [review, setReview] = useState<string | null>(null);
   return (
-    <Dialog open={open} onClose={onClose} title="Statement imports" description="Undo an import to remove everything it created.">
-      {imports.isPending ? (
+    <Dialog open={open} onClose={() => { setReview(null); onClose(); }} title={review ? "Review categories" : "Statement imports"}>
+      {review ? <CategoryReview key={review} id={review} onDone={() => setReview(null)} /> : imports.isPending ? (
         <p className="py-6 text-center text-sm text-ink-faint">Loading imports…</p>
       ) : imports.isError ? (
         <p role="alert" className="py-6 text-center text-sm text-danger">
@@ -41,7 +43,7 @@ export function ImportsDialog({
       ) : (
         <ul className="divide-y divide-line">
           {imports.data.map((item) => (
-            <ImportItem key={item.id} item={item} onReview={onReview} />
+            <ImportItem key={item.id} item={item} onReview={onReview} onCategories={setReview} />
           ))}
         </ul>
       )}
@@ -49,7 +51,7 @@ export function ImportsDialog({
   );
 }
 
-function ImportItem({ item, onReview }: { item: ImportSummary; onReview: (importId: string) => void }) {
+function ImportItem({ item, onReview, onCategories }: { item: ImportSummary; onCategories: (id: string) => void; onReview: (importId: string) => void }) {
   const queryClient = useQueryClient();
   const toast = useToast();
   const [asking, setAsking] = useState(false);
@@ -101,9 +103,10 @@ function ImportItem({ item, onReview }: { item: ImportSummary; onReview: (import
         </>
       ) : null}
       {item.status === "imported" && !asking ? (
-        <Button size="sm" onClick={() => setAsking(true)}>
-          Undo
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button size="sm" onClick={() => onCategories(item.id)}>Review categories</Button>
+          <Button size="sm" variant="ghost" onClick={() => setAsking(true)}>Undo</Button>
+        </div>
       ) : null}
       {item.status === "imported" && asking ? (
         <div className="flex items-center gap-2">

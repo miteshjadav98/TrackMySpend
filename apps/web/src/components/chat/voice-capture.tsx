@@ -1,7 +1,7 @@
 import { Mic, Square } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 
-import { voiceCopy, type VoiceError, type VoiceLanguage } from "@/components/chat/voice-copy";
+import { voiceCopy, type VoiceError, type VoiceLanguage, type RecordingLanguage, type SpokenLanguage } from "@/components/chat/voice-copy";
 import { VoiceSpectrum } from "@/components/chat/voice-spectrum";
 import { Button } from "@/components/ui/button";
 import { api, ApiError, unwrap } from "@/lib/api";
@@ -18,9 +18,10 @@ type Phase =
   | { name: "error"; error: VoiceError; canRetry?: boolean };
 
 interface Recording {
-  language: VoiceLanguage;
+  language: RecordingLanguage;
   recorder?: MediaRecorder;
   stream?: MediaStream;
+  onEnd?: () => void;
   audioContext?: AudioContext;
   audioSource?: MediaStreamAudioSourceNode;
   timer?: number;
@@ -30,6 +31,8 @@ interface Recording {
 
 function releaseMicrophone(recording: Recording) {
   window.clearTimeout(recording.timer);
+  recording.onEnd?.();
+  recording.onEnd = undefined;
   recording.audioSource?.disconnect();
   void recording.audioContext?.close().catch(() => undefined);
   recording.audioSource = undefined;
@@ -46,13 +49,14 @@ function releaseMicrophone(recording: Recording) {
   recording.stream = undefined;
 }
 
-function transcriptionError(error: unknown): VoiceError {
+export function transcriptionError(error: unknown): VoiceError {
   if (!(error instanceof ApiError)) return "failure";
   if (error.status === 0 && !navigator.onLine) return "offline";
   if (error.status === 401 || error.status === 403) return "signIn";
   if (error.status === 429 || error.code === "voice_quota") return "quota";
   if (error.status === 413 || error.code === "voice_limit") return "limit";
   if (error.code === "voice_audio") return "audio";
+  if (error.code === "voice_language") return "detection";
   if (error.code === "voice_empty") return "empty";
   if (error.code === "voice_timeout") return "timeout";
   return "failure";
@@ -63,19 +67,36 @@ function keepClip(error: VoiceError) {
     error === "failure" || error === "signIn";
 }
 
+export function uploadClip(clip: Blob, selected: RecordingLanguage, signal: AbortSignal) {
+  return unwrap(api.POST("/api/v1/voice/transcriptions", {
+    body: { audio: "recording", language: selected },
+    bodySerializer: ({ language }) => {
+      const form = new FormData();
+      form.set("audio", clip, "recording");
+      form.set("language", language);
+      return form;
+    },
+    signal,
+  }));
+}
+
 export function VoiceCapture({
   enabled,
   assistantLanguage,
   recordingLanguage,
-  onLanguageChange,
+  onLanguageLock,
   onTranscript,
+  onRecordingStart,
+  onRecordingEnd,
   children,
 }: {
   enabled: boolean;
   assistantLanguage: VoiceLanguage;
-  recordingLanguage: VoiceLanguage;
-  onLanguageChange: (language: VoiceLanguage) => void;
-  onTranscript: (transcript: string) => void;
+  recordingLanguage: RecordingLanguage;
+  onLanguageLock: (locked: boolean) => void;
+  onTranscript: (transcript: string, detectedLanguage: SpokenLanguage | null, retryClip?: Blob) => void;
+  onRecordingStart?: () => void;
+  onRecordingEnd?: () => void;
   children: (control?: ReactNode, spectrum?: ReactNode) => ReactNode;
 }) {
   const [phase, setPhase] = useState<Phase>({ name: "idle" });
@@ -107,19 +128,11 @@ export function VoiceCapture({
     recording.upload = upload;
     setPhase({ name: "transcribing" });
     try {
-      const result = await unwrap(api.POST("/api/v1/voice/transcriptions", {
-        body: { audio: "recording", language: recording.language },
-        bodySerializer: ({ language }) => {
-          const form = new FormData();
-          form.set("audio", clip, "recording");
-          form.set("language", language);
-          return form;
-        },
-        signal: upload.signal,
-      }));
+      const result = await uploadClip(clip, recording.language, upload.signal);
       if (current.current !== recording) return;
       discard();
-      onTranscript(result.transcript);
+      const detected = recording.language === "auto" ? result.language : null;
+      onTranscript(result.transcript, detected, detected && detected !== "gu-IN" ? clip : undefined);
     } catch (error) {
       if (current.current !== recording) return;
       const reason = upload.signal.aborted ? "timeout" : transcriptionError(error);
@@ -145,7 +158,8 @@ export function VoiceCapture({
       setPhase({ name: "error", error: "unsupported" });
       return;
     }
-    const recording: Recording = { language: recordingLanguage };
+    const recording: Recording = { language: recordingLanguage, onEnd: onRecordingEnd };
+    onRecordingStart?.();
     current.current = recording;
     setPhase({ name: "requesting" });
     try {
@@ -222,6 +236,8 @@ export function VoiceCapture({
 
   const active = phase.name === "requesting" || phase.name === "recording" || phase.name === "transcribing";
   const hasClip = phase.name === "error" && phase.canRetry;
+  const locked = !enabled || active || Boolean(hasClip);
+  useEffect(() => { onLanguageLock(locked); }, [locked, onLanguageLock]);
   const status = phase.name !== "idle" && phase.name !== "error" ? copy[phase.name] : "";
   const recording = phase.name === "recording";
   const micLabel = recording ? copy.finish : phase.name === "error" ? copy.again : copy.record;
@@ -252,22 +268,9 @@ export function VoiceCapture({
   return (
     <>
       {children(enabled ? mic : undefined, enabled ? spectrum : undefined)}
-      {enabled ? (
+      {enabled && phase.name !== "idle" ? (
         <div className="mx-auto mt-2 max-w-3xl">
           <div className="flex flex-wrap items-center gap-2">
-            <label className="flex min-w-0 items-center gap-2 text-xs text-ink-soft">
-              <span>{copy.language}</span>
-              <select
-                value={recordingLanguage}
-                disabled={active || hasClip}
-                onChange={event => onLanguageChange(event.target.value as VoiceLanguage)}
-                className="h-9 rounded-lg border border-line-strong bg-surface px-2 text-sm text-ink disabled:opacity-70"
-              >
-                <option value="english">English</option>
-                <option value="hinglish">Hindi / Hinglish</option>
-                <option value="gujarati">ગુજરાતી</option>
-              </select>
-            </label>
             {hasClip ? (
               <Button size="sm" onClick={() => current.current && void transcribe(current.current)}>
                 {copy.retry}

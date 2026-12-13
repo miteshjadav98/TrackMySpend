@@ -112,7 +112,7 @@ function ProfileForm({ me }: { me: MeView }) {
           </Select>
         )}
       </Field>
-      <Field label="Assistant language" hint="Sets your chat language preference. Number formatting is configured separately below.">
+      <Field label="Assistant language" hint="Used when chat has no clear language yet. Set number formatting below.">
         {({ id, describedBy }) => (
           <Select id={id} name="assistantLanguage" defaultValue={me.profile.assistantLanguage ?? "english"} aria-describedby={describedBy}>
             {ASSISTANT_LANGUAGES.map(([code, name]) => <option key={code} value={code}>{name}</option>)}

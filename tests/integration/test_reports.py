@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 import httpx
+import pytest
 
 from finance_core.cache import RedisClient, UserDataGeneration
 from finance_core.dates import resolve_period
@@ -74,9 +75,43 @@ async def test_summary_matches_the_ledger_and_tracks_every_write(client: httpx.A
     assert _inr(last_month)["expense"]["amountMinor"] == 99900
 
 
-async def test_invalid_period_is_a_validation_error(client: httpx.AsyncClient) -> None:
+@pytest.mark.parametrize("endpoint", [SUMMARY, OVERVIEW])
+async def test_cached_dates_keep_the_requested_period_label(
+    client: httpx.AsyncClient, endpoint: str
+) -> None:
     await register(client)
-    response = await client.get(SUMMARY, params={"period": "month", "month": "2026-13"})
+    assert (await client.post(TX, json={"type": "expense", "amount": "12"})).status_code == 201
+    today = (await client.get(endpoint, params={"period": "today"})).json()
+    assert today["period"]["label"] == "Today"
+    day = today["period"]["start"]
+    params = {"period": "range", "start": day, "end": day}
+    custom = (await client.get(endpoint, params=params)).json()
+    assert custom["period"]["label"] == "24 Oct 2026 – 24 Oct 2026"
+    assert custom["transactionCount"] == today["transactionCount"] == 1
+    if endpoint == OVERVIEW:
+        insights = _inr(custom)["insights"]
+        assert insights and all(fact["period"] == custom["period"] for fact in insights)
+    assert (await client.get(endpoint, params={"period": "today"})).json() == today
+
+
+@pytest.mark.parametrize("endpoint", [SUMMARY, OVERVIEW])
+async def test_currency_order_is_independent_of_foreign_expense_amounts(
+    client: httpx.AsyncClient, endpoint: str
+) -> None:
+    await register(client)
+    for currency, amount in [("JPY", "5000"), ("EUR", "1"), ("INR", "2")]:
+        response = await client.post(
+            TX, json={"type": "expense", "amount": amount, "currency": currency}
+        )
+        assert response.status_code == 201
+    result = (await client.get(endpoint)).json()
+    assert [row["currency"] for row in result["currencies"]] == ["INR", "EUR", "JPY"]
+
+
+@pytest.mark.parametrize("month", ["2026-13", "0000-01"])
+async def test_invalid_period_is_a_validation_error(client: httpx.AsyncClient, month: str) -> None:
+    await register(client)
+    response = await client.get(SUMMARY, params={"period": "month", "month": month})
     assert response.status_code == 422
 
 

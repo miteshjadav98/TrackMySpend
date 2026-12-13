@@ -476,7 +476,23 @@ The fixed card renders per-currency balances, obligation dates and statuses, and
 Accounts. Opening the link reads the current ledger. Old chat cards keep the values shown at
 the time of the turn.
 
+## Monthly reports and saved categories
+
+- `GET /api/v1/reports/months` aggregates live income and expenses by transaction
+  month and currency. A month opens the existing detailed report or its dated ledger.
+- Saved category suggestions run locally against unedited, automatically labelled
+  rows. Applying a selection rechecks it under a lock, audits each change and
+  invalidates report caches. Edited entries, transfers and explicit picks are excluded.
+
 ## Statement imports
+
+- The web client uses PDF.js to open text PDFs locally, including password-protected
+  files. It reads up to 300 pages, maps table coordinates to date, description,
+  reference and debit or credit, and checks consecutive running balances where
+  present. Only the extracted rows enter the normal CSV preview and categorization
+  pipeline. The original PDF and password stay in the browser. Review row counts,
+  dates and amounts before confirming. Scans and unrecognized layouts require a bank
+  export with selectable text or a structured spreadsheet.
 
 - The `imports` domain module reads bank and card statements into one account per import.
   CSV and read-only Excel readers find the table beneath account details. The request limit
@@ -502,9 +518,9 @@ the time of the turn.
   transaction is suggested once per statement. The preview shows its description and
   source and leaves the likely duplicate unticked for review.
 - Pure rules extract a merchant from the narration. An active merchant rule supplies the
-  category first. Gemini labels the remaining rows in batches of 50 using short redacted
+  category first. Local matches handle known brands and payment aliases. Gemini labels the remaining rows in batches of 50 using short redacted
   text and the row direction. The response supplies only row positions and category slugs.
-  Unknown labels become Other. Provider failures and timeouts use the offline parser's
+  Unknown labels, provider failures and timeouts use the offline parser's
   keyword categories. The preview shows each category's source. Only a user's category
   choice teaches a merchant rule on confirmation.
 - The preview suggests transfers from account names, card payments or self-transfer
@@ -557,8 +573,11 @@ The LLM interprets intent. Ledger services derive monetary results from stored r
 
 ### Assistant language and voice
 
-The profile's `assistantLanguage` selects English, Hinglish or Gujarati independently of
-the locale that formats money and dates. Owned translations cover chat questions, confirmations,
+The profile's `assistantLanguage` gives new conversations their default independently of the
+locale that formats money and dates. Clear language in a sent text selects the language for
+the turn. Ambiguous follow-ups and button responses use recent conversation history. The
+effective language lives on the saved messages, so replay, recovery and speech synthesis can
+reuse it. Owned translations cover chat questions, confirmations,
 receipts and voice feedback. The language prompt `understand_indian_v1` supplements the typed
 schema for Hinglish, Gujarati or input with Indic characters. The rules engine normalizes
 Devanagari and Gujarati digits plus a bounded set of number words and fractions. Account and
@@ -572,12 +591,18 @@ type and decoded duration. Accepted formats are WebM/Opus, Ogg/Opus and MP4/AAC,
 45 seconds and 8 MB. The decoder sends mono 16 kHz PCM to a `SpeechTranscriber`.
 
 The Google adapter uses Speech-to-Text V2 synchronous recognition with Chirp 3 in `eu` or
-`us`, configured through `VOICE_LOCATION` and `VOICE_MODEL`. The selected recording
-language maps to `en-IN`, `hi-IN` or `gu-IN`. Its credentials come from Application Default
+`us`, configured through `VOICE_LOCATION` and `VOICE_MODEL`. The recording language
+maps to `en-IN`, `hi-IN`, `gu-IN` or provider auto-detection. Its credentials come from Application Default
 Credentials on the configured `GCP_PROJECT`. The provider deadline defaults to 15 seconds.
 `VOICE_ENABLED=false` keeps the control and recognition path off.
 
-The response returns the candidate text, selected language, measured duration and request id.
+The response returns the candidate text, recording language, measured duration and request ID.
+The composer displays the detected language for automatic recognition. When a Hindi
+or Marathi result contains distinctive phonetic Gujarati words, the adapter retries
+the original audio once with Gujarati under the same timeout. This can incur a second
+recognition charge. Other non-Gujarati automatic results offer a manual Gujarati retry
+until the transcript is edited, discarded or sent. The browser keeps the clip in memory
+only for this review or a pending retry.
 The browser opens it in the chat composer for editing, discarding or sending. Only **Send**
 submits the text through the existing chat endpoint, with the same validation, confirmation
 and replay behavior as typing. Any typed draft is available again after sending or discarding
@@ -591,6 +616,12 @@ MoneyMoney's voice log records outcome and, when available, chosen language, inp
 count, decoded duration and provider latency. Its request logs, metrics, error reports,
 Postgres and object storage exclude audio and candidate text. Submitted text follows
 ordinary chat history retention.
+
+With `VOICE_OUTPUT_ENABLED=true`, `POST /api/v1/voice/messages/{message_id}/speech` reads
+one of the signed-in user's completed assistant replies and sends its text and effective
+language to Google Cloud Text-to-Speech. Synthesis has its own per-user and per-IP rate
+limits. The response is a private, uncached MP3. The browser keeps one playback request
+active and releases its audio when playback ends, recording starts or chat leaves view.
 
 ## Financial correctness
 
@@ -800,8 +831,8 @@ answers and concurrent turns. The Postgres outage is tested at the error-mapping
 
 ## Deployment on Google Cloud
 
-The target layout. Infrastructure-as-code is not written yet; this section is the
-specification for it.
+The application runs locally and calls Vertex AI and Google Cloud Speech-to-Text when enabled.
+The table below records the earlier cloud hosting design for reference.
 
 | Piece | Service | Notes |
 | --- | --- | --- |
@@ -870,7 +901,7 @@ Where the system bends first, and what to do about it:
 | --- | --- | --- |
 | Microservices | One team, one deployable; distribution adds failure modes | Separate teams needing independent deploys, or one part needing very different scaling |
 | Message queue / event bus | Bounded statement imports run in the request | Larger statements or scheduled summaries |
-| PDF statements and receipts | The statement importer reads structured CSV and Excel tables | A separate document extraction and verification flow |
+| Scans and receipts | PDF import requires a text-based transaction table | A separate document extraction and verification flow |
 | Old `.xls` workbooks | The Excel parser reads `.xlsx` | A bank without CSV or `.xlsx` export |
 | Bank connections and scheduled statement delivery | Users choose the file and destination account for each import | A bank connection or scheduled import project |
 | FX conversion | Totals per currency are exact; conversion needs a rate source and a policy | Users with multi-currency spending asking for a single total |

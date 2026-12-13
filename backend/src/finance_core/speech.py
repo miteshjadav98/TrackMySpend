@@ -1,4 +1,4 @@
-"""Bounded audio decoding and provider-neutral recognition for push-to-talk."""
+"""Bounded audio decoding and provider-neutral interfaces for voice."""
 
 from __future__ import annotations
 
@@ -11,17 +11,24 @@ from finance_core.errors import PayloadTooLargeError, ServiceUnavailableError, V
 from finance_core.users.context import AssistantLanguage
 
 MAX_AUDIO_BYTES = 8_000_000
+MAX_SPEECH_TEXT_CHARS = 2_000
+MAX_SPEECH_TEXT_BYTES = 5_000
 MAX_AUDIO_SECONDS = 45
 PCM_SAMPLE_RATE = 16_000
 _PCM_BYTES_PER_SECOND = PCM_SAMPLE_RATE * 2  # mono, 16-bit
 _DECODE_TIMEOUT_SECONDS = 5
 
 SpeechLanguage = Literal["en-IN", "hi-IN", "gu-IN"]
-SPEECH_LANGUAGES: dict[AssistantLanguage, SpeechLanguage] = {
+SpeechInputLanguage = Literal["en-IN", "hi-IN", "gu-IN", "auto"]
+SPEECH_OUTPUT_LANGUAGES: dict[AssistantLanguage, SpeechLanguage] = {
     "english": "en-IN",
     "hinglish": "hi-IN",
     "gujarati": "gu-IN",
 }
+SPEECH_LANGUAGES: dict[str, SpeechInputLanguage] = {
+    name: code for name, code in SPEECH_OUTPUT_LANGUAGES.items()
+}
+SPEECH_LANGUAGES["auto"] = "auto"
 
 
 @dataclass(frozen=True)
@@ -41,9 +48,17 @@ class SpeechResult:
 
 
 class SpeechTranscriber(Protocol):
-    """Recognizes one short clip with an explicit language choice."""
+    """Recognizes one short clip with a selected or detected language."""
 
-    async def transcribe(self, audio: SpeechAudio, language: SpeechLanguage) -> SpeechResult: ...
+    async def transcribe(
+        self, audio: SpeechAudio, language: SpeechInputLanguage
+    ) -> SpeechResult: ...
+
+
+class SpeechSynthesizer(Protocol):
+    """Generate an MP3 from one saved reply."""
+
+    async def synthesize(self, text: str, language: SpeechLanguage) -> bytes: ...
 
 
 def audio_too_large() -> PayloadTooLargeError:

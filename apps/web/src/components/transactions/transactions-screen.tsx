@@ -3,9 +3,11 @@
 import type { TransactionType, TransactionView } from "@moneymoney/contracts";
 import { useQuery } from "@tanstack/react-query";
 import { FileUp, History, Plus, Search } from "lucide-react";
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 
+import { useMonths } from "@/components/reports/monthly-reports";
 import { ImportStatementDialog } from "@/components/imports/import-dialog";
 import { ImportsDialog } from "@/components/imports/imports-dialog";
 import { SharedExpenseDialog } from "@/components/transactions/shared-expense-dialog";
@@ -81,6 +83,9 @@ export function TransactionsScreen() {
   const [importsOpen, setImportsOpen] = useState(false);
   const deferredQuery = useDeferredValue(query.trim());
   const categories = useCategories();
+  const months = useMonths();
+  const available = [...new Map((months.data ?? []).filter(item => !currency || item.currency === currency)
+    .map(item => [item.start, item])).values()];
   // Archived accounts too: their past transactions are still worth finding.
   const accounts = useAccounts(true);
 
@@ -208,6 +213,24 @@ export function TransactionsScreen() {
           </Select>
         </div>
 
+        {available.length ? (
+          <div className="mt-3 flex flex-wrap items-center gap-3 text-sm">
+            <label className="flex items-center gap-2 text-ink-soft">
+              Month
+              <Select className="max-w-48" value={available.find(item => item.start === from && item.end === to)?.start ?? (from || to ? "custom" : "")}
+                onChange={event => {
+                  const row = available.find(item => item.start === event.target.value);
+                  changeFilters({ from: row?.start ?? null, to: row?.end ?? null, otherMerchants: null });
+                }}>
+                {(from || to) && !available.some(item => item.start === from && item.end === to)
+                  ? <option disabled value="custom">Custom dates</option> : null}
+                <option value="">All dates</option>
+                {available.map(item => <option key={item.start} value={item.start}>{item.label}</option>)}
+              </Select>
+            </label>
+            <Link href="/reports#months" className="font-medium text-sky-deep hover:underline">Monthly reports</Link>
+          </div>
+        ) : null}
         {filtered ? <div className="mt-3 flex flex-wrap items-center gap-2 text-sm">
           {merchantKey || otherMerchants ? <span className="min-w-0 rounded-lg bg-sky-wash px-3 py-2 text-sky-ink [overflow-wrap:anywhere]">
             {otherMerchants ? "Other merchants · ranked for these dates and currency" : `Exact merchant: ${merchantKey}`}

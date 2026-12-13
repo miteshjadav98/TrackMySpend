@@ -157,3 +157,79 @@ async def test_google_errors_are_safe_and_actionable(
         await provider.transcribe(SpeechAudio(b"synthetic-pcm", 50), "en-IN")
     assert error.value.code == code
     assert "private-text" not in str(error.value)
+
+
+@pytest.mark.parametrize("language_code", ["gu", "gu-IN"])
+async def test_auto_recording_preserves_gujarati_and_returns_detected_language(
+    monkeypatch: pytest.MonkeyPatch,
+    language_code: str,
+) -> None:
+    def respond(request: httpx.Request) -> httpx.Response:
+        assert json.loads(request.content)["config"]["languageCodes"] == ["auto"]
+        return httpx.Response(
+            200,
+            json={
+                "results": [
+                    {"alternatives": []},
+                    {
+                        "languageCode": language_code,
+                        "alternatives": [{"transcript": "આ મહિને કેટલો ખર્ચ થયો?"}],
+                    },
+                ]
+            },
+        )
+
+    provider = _google(monkeypatch, respond)
+    result = await provider.transcribe(SpeechAudio(b"synthetic-pcm", 50), "auto")
+    assert result == SpeechResult("આ મહિને કેટલો ખર્ચ થયો?", "gu-IN")
+
+
+async def test_auto_recording_rejects_unrecognized_language_metadata(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    provider = _google(
+        monkeypatch,
+        lambda _: httpx.Response(
+            200,
+            json={
+                "results": [
+                    {"languageCode": "fr-FR", "alternatives": [{"transcript": "synthetic"}]}
+                ]
+            },
+        ),
+    )
+    with pytest.raises(ValidationFailedError) as error:
+        await provider.transcribe(SpeechAudio(b"synthetic-pcm", 50), "auto")
+    assert error.value.code == "voice_language"
+
+
+@pytest.mark.parametrize(
+    ("label", "first", "calls", "expected"),
+    [
+        ("hi-IN", "आजे चा माटे ₹50 आप्या", ["auto", "gu-IN"], "gu-IN"),
+        ("mr", "₹500 पेट्रोल माटे", ["auto", "gu-IN"], "gu-IN"),
+        ("hi", "मारा खर्च केटला छे?", ["auto", "gu-IN"], "gu-IN"),
+        ("hi", "આ મહિને કેટલો ખર્ચ થયો?", ["auto"], "gu-IN"),
+        ("hi-IN", "आज चाय के लिए ₹50 दिए", ["auto"], "hi-IN"),
+        ("hi", "आज मैंने छह सौ रुपये खर्च किए", ["auto"], "hi-IN"),
+    ],
+)
+async def test_auto_checks_gujarati_evidence_before_accepting_hindi(
+    monkeypatch: pytest.MonkeyPatch, label: str, first: str, calls: list[str], expected: str
+) -> None:
+    seen = []
+    corrected = "આજે ચા માટે ₹50 આપ્યા"
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        payload = json.loads(request.content)
+        assert base64.b64decode(payload["content"]) == b"same clip"
+        seen.extend(payload["config"]["languageCodes"])
+        code, text = (label, first) if len(seen) == 1 else ("gu-IN", corrected)
+        return httpx.Response(
+            200, json={"results": [{"languageCode": code, "alternatives": [{"transcript": text}]}]}
+        )
+
+    result = await _google(monkeypatch, respond).transcribe(SpeechAudio(b"same clip", 100), "auto")
+    assert seen == calls
+    assert result.language == expected
+    assert result.transcript == (corrected if len(calls) == 2 else first)

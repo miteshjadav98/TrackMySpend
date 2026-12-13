@@ -139,3 +139,21 @@ class RowChange(ApiInput):
 
 class RowChanges(ApiInput):
     rows: list[RowChange] = Field(min_length=1, max_length=5000)
+
+
+class CategorySuggestion(ApiModel):
+    transaction_id: uuid.UUID
+    occurred_on: date
+    merchant: str
+    current: str
+    suggested: str
+    category_id: uuid.UUID
+
+
+class ApprovedCategory(ApiInput):
+    transaction_id: uuid.UUID
+    category_id: uuid.UUID
+
+
+class ApprovedCategories(ApiInput):
+    changes: list[ApprovedCategory] = Field(min_length=1, max_length=5000)

@@ -23,7 +23,7 @@ from finance_core.email_sender import EmailSender
 from finance_core.llm import LLMClient
 from finance_core.observability import configure_logging
 from finance_core.schemas import response_model_names
-from finance_core.speech import SpeechTranscriber
+from finance_core.speech import SpeechSynthesizer, SpeechTranscriber
 
 API_VERSION = "0.1.0"
 
@@ -68,6 +68,7 @@ def create_app(
     clock: Clock | None = None,
     email_sender: EmailSender | None = None,
     speech_transcriber: SpeechTranscriber | None = None,
+    speech_synthesizer: SpeechSynthesizer | None = None,
 ) -> FastAPI:
     settings = settings or get_settings()
     configure_logging(settings.log_level, json_output=settings.log_json)
@@ -90,6 +91,8 @@ def create_app(
         app.state.email_sender = email_sender
     if speech_transcriber is not None:
         app.state.speech_transcriber_override = speech_transcriber
+    if speech_synthesizer is not None:
+        app.state.speech_synthesizer_override = speech_synthesizer
 
     register_exception_handlers(app)
     app.add_middleware(

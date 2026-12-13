@@ -181,3 +181,48 @@ test("calendar filters handle timezone boundaries, leap days, caps and malformed
     expect(filters.query).toEqual({ period: "this_month" });
   }
 });
+
+test("older statement months remain visible with a direct category and transaction drilldown", async ({ page }) => {
+  await mockApp(page, () => ({ ...overview(), currencies: [], transactionCount: 0 }));
+  await page.route("**/api/v1/reports/months", route => route.fulfill({ json: [{
+    start: "2026-09-01", end: "2026-09-30", currency: "INR", label: "September 2026",
+    expense: money("INR", 12500, "₹125.00"), income: money("INR", 0, "₹0.00"),
+    net: money("INR", -12500, "-₹125.00"), transactionCount: 3,
+  }] }));
+  await page.goto("/reports");
+  const months = page.getByRole("region", { name: "Monthly reports" });
+  await expect(months).toContainText("₹125.00");
+  await months.getByRole("link", { name: "September 2026 INR" }).click();
+  await expect(page).toHaveURL(/period=month&month=2026-09&currency=INR/);
+  await months.getByRole("link", { name: "View entries" }).click();
+  await expect(page).toHaveURL(/from=2026-09-01&to=2026-09-30&currency=INR/);
+  await expect(page.getByRole("combobox", { name: "Month", exact: true })).toHaveValue("2026-09-01");
+  await page.getByRole("combobox", { name: "Month", exact: true }).selectOption("");
+  await expect(page.getByLabel("From date")).toHaveValue("");
+});
+
+test("a saved statement sends only the category changes the user approved", async ({ page }) => {
+  await mockApp(page);
+  await page.route("**/api/v1/imports", route => route.fulfill({ json: [{
+    id: "saved", fileName: "sample.csv", account: { name: "Test" }, createdAt: new Date().toISOString(),
+    status: "imported", importedCount: 2, rowCount: 2,
+  }] }));
+  let applied;
+  await page.route("**/api/v1/imports/saved/categories", route => {
+    if (route.request().method() === "POST") {
+      applied = route.request().postDataJSON();
+      return route.fulfill({ status: 204 });
+    }
+    return route.fulfill({ json: ["Rapido", "Uber"].map((merchant, i) => ({
+      merchant, transactionId: String(i), categoryId: "transport", occurredOn: "2026-10-01",
+      current: "Other", suggested: "Transport",
+    })) });
+  });
+  await page.goto("/transactions");
+  await page.getByRole("button", { name: "Imports", exact: true }).click();
+  await page.getByRole("button", { name: "Review categories" }).click();
+  await page.getByRole("checkbox", { name: /Rapido/ }).uncheck();
+  await page.getByRole("button", { name: "Apply selected (1)" }).click();
+  await expect(page.getByText("Statement imports", { exact: true })).toBeVisible();
+  expect(applied).toEqual({ changes: [{ transactionId: "1", categoryId: "transport" }] });
+});

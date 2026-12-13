@@ -2,10 +2,10 @@
 # Members:
 #   backend/   -> finance-core : domain services, persistence, LLM + LangGraph workflows
 #   apps/api/  -> finance-api  : FastAPI HTTP/SSE service (thin layer over finance-core)
-# A future apps/mcp-server will be a third member that reuses finance-core unchanged.
+#   apps/mcp-server/ -> finance-mcp : MCP adapter over finance-core
 
 [tool.uv.workspace]
-members = ["backend", "apps/api"]
+members = ["backend", "apps/api", "apps/mcp-server"]
 
 [dependency-groups]
 dev = [
@@ -36,7 +36,7 @@ filterwarnings = [
 [tool.ruff]
 line-length = 100
 target-version = "py312"
-src = ["backend/src", "apps/api/src", "tests"]
+src = ["backend/src", "apps/api/src", "apps/mcp-server/src", "tests"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP", "S", "ASYNC", "RUF", "SIM", "PL", "DTZ", "T20"]
@@ -59,8 +59,8 @@ ignore = [
 python_version = "3.12"
 strict = true
 plugins = ["pydantic.mypy"]
-mypy_path = ["backend/src", "apps/api/src"]
-packages = ["finance_core", "finance_api"]
+mypy_path = ["backend/src", "apps/api/src", "apps/mcp-server/src"]
+packages = ["finance_core", "finance_api", "finance_mcp"]
 warn_unused_ignores = true
 
 [[tool.mypy.overrides]]
@@ -70,14 +70,14 @@ ignore_missing_imports = true
 # Architecture rules, enforced in CI with `uv run lint-imports`.
 # Domain code must never depend on the web layer, and the agent layer sits above domain services.
 [tool.importlinter]
-root_packages = ["finance_core", "finance_api"]
+root_packages = ["finance_core", "finance_api", "finance_mcp"]
 include_external_packages = true
 
 [[tool.importlinter.contracts]]
 name = "Core library never imports the API app"
 type = "forbidden"
 source_modules = ["finance_core"]
-forbidden_modules = ["finance_api", "fastapi", "starlette"]
+forbidden_modules = ["finance_api", "finance_mcp", "fastapi", "starlette", "mcp"]
 
 [[tool.importlinter.contracts]]
 name = "Domain services do not depend on the agent/LLM layers"

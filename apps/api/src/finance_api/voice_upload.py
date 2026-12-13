@@ -11,7 +11,12 @@ from python_multipart.exceptions import FormParserError
 from python_multipart.multipart import parse_options_header
 
 from finance_core.errors import ValidationFailedError
-from finance_core.speech import MAX_AUDIO_BYTES, SPEECH_LANGUAGES, SpeechLanguage, audio_too_large
+from finance_core.speech import (
+    MAX_AUDIO_BYTES,
+    SPEECH_LANGUAGES,
+    SpeechInputLanguage,
+    audio_too_large,
+)
 
 _MAX_BODY_BYTES = MAX_AUDIO_BYTES + 4096
 _UPLOAD_TIMEOUT_SECONDS = 15
@@ -99,7 +104,7 @@ class _VoiceForm:
         return parser
 
 
-async def read_voice_upload(request: Request) -> tuple[bytes, bytes, SpeechLanguage]:
+async def read_voice_upload(request: Request) -> tuple[bytes, bytes, SpeechInputLanguage]:
     content_type, params = parse_options_header(request.headers.get("content-type"))
     boundary = params.get(b"boundary")
     if content_type.lower() != b"multipart/form-data" or not boundary:

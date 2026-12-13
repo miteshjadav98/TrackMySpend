@@ -38,6 +38,7 @@ from finance_core.imports.categorise import (
     StatementCategorizer,
     StatementCategoryRow,
     category_text,
+    local_category,
     pick_categories,
 )
 from finance_core.imports.cells import cell_text, guess_date_order
@@ -58,6 +59,8 @@ from finance_core.imports.models import (
 from finance_core.imports.readers import read_csv
 from finance_core.imports.rows import ParsedRow, parse_data_rows
 from finance_core.imports.schemas import (
+    ApprovedCategories,
+    CategorySuggestion,
     ColumnMap,
     ColumnMapInput,
     ImportDetail,
@@ -428,6 +431,124 @@ class ImportService:
 
     # -- saving and undoing -----------------------------------------------------------------
 
+    async def _suggested_categories(
+        self, ctx: UserContext, import_id: uuid.UUID, *, lock: bool
+    ) -> list[tuple[Transaction, CategorySuggestion]]:
+        imp = await self._own_import(ctx.user_id, import_id, lock=lock)
+        if imp.status != "imported":
+            raise ConflictError("Only a saved statement can be reviewed.")
+        # Only untouched automatic decisions are eligible. A transfer, personal
+        # override, deleted entry or post-import edit must never be overwritten.
+        query = (
+            select(Transaction, ImportRow.position)
+            .join(ImportRow, ImportRow.fingerprint == Transaction.idempotency_key)
+            .where(
+                ImportRow.user_id == ctx.user_id,
+                ImportRow.import_id == imp.id,
+                ImportRow.category_source.in_(("ai", "default", "keyword")),
+                Transaction.user_id == ctx.user_id,
+                Transaction.source == "import",
+                Transaction.source_ref == str(imp.id),
+                Transaction.type.in_(("income", "expense")),
+                Transaction.deleted_at.is_(None),
+                Transaction.version == 1,
+                Transaction.shared_expense_id.is_(None),
+            )
+            .order_by(ImportRow.position)
+        )
+        if lock:
+            query = query.with_for_update(of=Transaction)
+        rows = (await self._session.execute(query)).all()
+        categories = {item.id: item for item in await self._categories.list_visible(ctx.user_id)}
+        wanted = []
+        for tx, position in rows:
+            kind: CategoryKind = "expense" if tx.type == "expense" else "income"
+            hint = local_category(tx.description, kind)
+            current = categories.get(tx.category_id) if tx.category_id else None
+            # General keywords can fill Other, but cannot replace a specific label.
+            text = (
+                category_text(tx.merchant, tx.description)
+                if current is None or current.slug in {"other", "other_income"}
+                else ""
+            )
+            wanted.append((StatementCategoryRow(position, kind, text, hint), tx.merchant))
+        choices = await pick_categories(
+            ctx.user_id,
+            categories=self._categories,
+            rules=self._rules,
+            wanted=wanted,
+            categorizer=None,
+        )
+        result = []
+        for tx, position in rows:
+            choice = choices[position]
+            if (
+                choice.source == "default"
+                or not choice.category_id
+                or choice.category_id == tx.category_id
+            ):
+                continue
+            target = categories.get(choice.category_id)
+            if not target or target.kind != tx.type:
+                continue
+            current = categories.get(tx.category_id) if tx.category_id else None
+            result.append(
+                (
+                    tx,
+                    CategorySuggestion(
+                        transaction_id=tx.id,
+                        occurred_on=tx.occurred_on,
+                        merchant=tx.merchant or tx.description or "Statement entry",
+                        current=current.name if current else "Uncategorised",
+                        suggested=target.name,
+                        category_id=target.id,
+                    ),
+                )
+            )
+        return result
+
+    async def category_suggestions(
+        self, ctx: UserContext, import_id: uuid.UUID
+    ) -> list[CategorySuggestion]:
+        """Review a saved import locally without re-uploading or calling a model."""
+        return [item for _, item in await self._suggested_categories(ctx, import_id, lock=False)]
+
+    async def approve_categories(
+        self,
+        ctx: UserContext,
+        import_id: uuid.UUID,
+        approved: ApprovedCategories,
+        *,
+        request_id: str | None = None,
+    ) -> None:
+        rows = await self._suggested_categories(ctx, import_id, lock=True)
+        wanted = {(item.transaction_id, item.category_id) for item in approved.changes}
+        selected = [(tx, item) for tx, item in rows if (tx.id, item.category_id) in wanted]
+        if len(selected) != len(approved.changes):
+            raise ConflictError("These suggestions changed. Reopen the category review.")
+        for tx, item in selected:
+            record_audit(
+                self._session,
+                user_id=ctx.user_id,
+                actor="user",
+                action="transaction.updated",
+                entity_type="transaction",
+                entity_id=tx.id,
+                request_id=request_id,
+                data={
+                    "importId": str(import_id),
+                    "changes": {
+                        "category_id": [
+                            str(tx.category_id) if tx.category_id else None,
+                            str(item.category_id),
+                        ]
+                    },
+                },
+            )
+            tx.category_id = item.category_id
+        await self._session.commit()
+        await self._transactions.bump_generation(ctx.user_id)
+
     async def confirm(
         self,
         ctx: UserContext,
@@ -673,7 +794,12 @@ class ImportService:
         merchants = [extract_merchant(row.description) for row in parsed]
         wanted = [
             (
-                StatementCategoryRow(row.position, kind, category_text(merchant, row.description)),
+                StatementCategoryRow(
+                    row.position,
+                    kind,
+                    category_text(merchant, row.description),
+                    local_category(row.description, kind),
+                ),
                 merchant,
             )
             for row, merchant, fingerprint in zip(parsed, merchants, fingerprints, strict=True)

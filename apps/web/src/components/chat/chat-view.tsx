@@ -9,20 +9,27 @@ import type {
   TurnResult,
 } from "@moneymoney/contracts";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 
 import { ClarificationCard, ConfirmationCard, type Respond } from "@/components/chat/cards/question-cards";
 import { LiabilityCard } from "@/components/chat/cards/liability-card";
 import { SavedCard, SummaryCard, TransactionListCard } from "@/components/chat/cards/result-cards";
 import { ReportCard } from "@/components/chat/cards/report-card";
 import { Composer } from "@/components/chat/composer";
+import {
+  canReadReply,
+  ReplySpeechButton,
+  SpeakRepliesButton,
+  useReplySpeech,
+} from "@/components/chat/reply-speech";
 import { SharedWithYouCard } from "@/components/notices/shared-with-you-card";
+import { voiceCopy, type RecordingLanguage } from "@/components/chat/voice-copy";
 import { TallyStrip } from "@/components/chat/tally-strip";
 import { Button } from "@/components/ui/button";
 import { NamedIcon } from "@/components/ui/icons";
 import { useToast } from "@/components/ui/toast";
 import { ApiError, newKey } from "@/lib/api";
-import { invalidateLedger, keys, useConversation, useQueryClient } from "@/lib/queries";
+import { invalidateLedger, keys, useConversation, useQueryClient, useVoiceConfig } from "@/lib/queries";
 import { streamTurn } from "@/lib/sse";
 
 interface LiveTurn {
@@ -42,6 +49,12 @@ export function ChatView({ conversationId }: { conversationId: string }) {
   const router = useRouter();
   const toast = useToast();
   const detail = useConversation(conversationId);
+  const speech = useReplySpeech(conversationId);
+  const { speakNewReply } = speech;
+  const voiceEnabled = useVoiceConfig().data?.enabled === true;
+  const [recordingLanguage, setRecordingLanguage] = useState<RecordingLanguage>("auto");
+  const [languageLocked, setLanguageLocked] = useState(false);
+  const copy = voiceCopy[speech.language];
   const [live, setLive] = useState<LiveTurn | null>(null);
   const [draft, setDraft] = useState("");
   const [focusSignal, setFocusSignal] = useState(0);
@@ -101,11 +114,20 @@ export function ChatView({ conversationId }: { conversationId: string }) {
                 case "text.delta":
                   setLive((current) => current && { ...current, text: current.text + event.delta });
                   break;
-                case "turn.completed":
+                case "turn.completed": {
+                  const reply = event.result.assistantMessage;
+                  const canAutoplay =
+                    !finished && !event.result.replayed && canReadReply(reply) &&
+                    !controller.signal.aborted && controllerRef.current === controller &&
+                    !queryClient.getQueryData<ConversationDetail>(detailKey)?.messages.some(
+                      (message) => message.id === reply.id,
+                    );
                   finished = true;
                   applyResult(event.result);
                   setLive(null);
+                  if (canAutoplay) speakNewReply(reply.id);
                   break;
+                }
                 case "error":
                   finished = true;
                   setLive(
@@ -148,7 +170,7 @@ export function ChatView({ conversationId }: { conversationId: string }) {
         setLive((current) => current && { ...current, phase: "failed", error: apiError });
       }
     },
-    [conversationId, applyResult, router, toast, queryClient, detailKey],
+    [conversationId, applyResult, router, toast, queryClient, detailKey, speakNewReply],
   );
 
   const busy = live !== null && BUSY_PHASES.has(live.phase);
@@ -224,7 +246,34 @@ export function ChatView({ conversationId }: { conversationId: string }) {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <TallyStrip />
+      <TallyStrip>
+        {voiceEnabled || speech.enabled ? (
+          <div className="absolute top-1.5 right-2 ml-auto flex max-w-[calc(100%-10.5rem)] items-center gap-1 self-center md:static md:max-w-full">
+            {speech.enabled ? (
+              <SpeakRepliesButton language={speech.language} pressed={speech.speakReplies}
+                onClick={speech.toggleReplies} />
+            ) : null}
+            {voiceEnabled ? (
+              <label className="flex min-w-0 items-center gap-2 text-xs text-ink-soft">
+                <span className="hidden xl:inline">{copy.language}</span>
+                <select
+                  aria-label={copy.language}
+                  title={copy.language}
+                  value={recordingLanguage}
+                  disabled={languageLocked}
+                  onChange={event => setRecordingLanguage(event.target.value as RecordingLanguage)}
+                  className="h-9 min-w-0 max-w-32 rounded-lg border border-line-strong bg-surface px-1 text-xs text-ink disabled:opacity-60 md:max-w-48 md:px-2 md:text-sm"
+                >
+                  <option value="auto">{copy.auto}</option>
+                  <option value="english">English</option>
+                  <option value="hinglish">Hindi / Hinglish</option>
+                  <option value="gujarati">ગુજરાતી</option>
+                </select>
+              </label>
+            ) : null}
+          </div>
+        ) : null}
+      </TallyStrip>
       <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto" aria-live="polite" aria-busy={busy}>
         <div className="mx-auto flex max-w-3xl flex-col gap-5 px-4 py-6 md:px-8">
           <SharedWithYouCard />
@@ -245,6 +294,13 @@ export function ChatView({ conversationId }: { conversationId: string }) {
                 showSuggestions={!live && message.id === lastAssistant?.id}
                 onRespond={respond}
                 onPrompt={applyPrompt}
+                speechAction={speech.enabled && canReadReply(message) ? (
+                  <ReplySpeechButton
+                    language={speech.language}
+                    state={speech.state?.messageId === message.id ? speech.state : null}
+                    onClick={() => speech.act(message.id)}
+                  />
+                ) : undefined}
               />
             ),
           )}
@@ -293,6 +349,10 @@ export function ChatView({ conversationId }: { conversationId: string }) {
         working={busy}
         answering={Boolean(pending) && !busy}
         focusSignal={focusSignal}
+        recordingLanguage={recordingLanguage}
+        onLanguageLock={setLanguageLocked}
+        onRecordingStart={speech.onRecordingStart}
+        onRecordingEnd={speech.onRecordingEnd}
       />
     </div>
   );
@@ -322,16 +382,19 @@ function AssistantMessage({
   showSuggestions,
   onRespond,
   onPrompt,
+  speechAction,
 }: {
   message: MessageView;
   pendingId: string | null;
   showSuggestions: boolean;
   onRespond: Respond;
   onPrompt: (prompt: SuggestedPrompt) => void;
+  speechAction?: ReactNode;
 }) {
   return (
     <div className="rise-in max-w-[92%]">
       <p className="leading-relaxed whitespace-pre-wrap">{message.content}</p>
+      {speechAction}
       {message.ui.map((item) => (
         <InteractionView
           key={item.id}

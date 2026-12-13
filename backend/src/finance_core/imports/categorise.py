@@ -43,6 +43,7 @@ class StatementCategoryRow:
     position: int
     kind: CategoryKind
     text: str
+    local_slug: str | None = None
 
 
 class StatementCategorizer(Protocol):
@@ -59,6 +60,39 @@ class CategoryChoice:
 
     category_id: uuid.UUID | None
     source: CategorySourceField
+
+
+# Match known brands and bank abbreviations locally, before removing payment
+# handles. A specific service wins over a parent brand (e.g. Swiggy Instamart).
+_BRANDS = (
+    ("groceries", r"insta\s*mart|blinkit|big\s*basket|zepto|d\s*mart|jiomart"),
+    (
+        "food",
+        r"uber\s*eats|zomato|swiggy|domino'?s|mcdonald'?s|starbucks|kfc|burger\s*king|subway|pizza\s*hut|eatclub|faasos|behrouz|restaurant|cafe|food|dining|biryani",
+    ),
+    (
+        "transport",
+        r"rapido|roppen\s*(?:transportation|transport)|uber(?:india|trip|cab|bv)?|ola(?:cabs)?|ani\s*technologies|namma\s*yatri|blu\s*smart|redbus|fastag",
+    ),
+    ("utilities", r"electricity|broadband|mobile\s*recharge|water\s*bill"),
+    ("health", r"pharmacy|chemist|hospital|pharmeasy|netmeds"),
+    ("subscriptions", r"netflix|spotify|hotstar|youtube\s*premium"),
+    ("shopping", r"flipkart|myntra|meesho|nykaa|ajio"),
+    ("loans", r"emi|loan\s*repayment"),
+)
+_BRAND_PATTERNS = tuple(
+    (slug, re.compile(rf"(?<![a-z])(?:{words})(?![a-z])", re.I)) for slug, words in _BRANDS
+)
+
+
+def local_category(narration: str | None, kind: CategoryKind) -> str | None:
+    """High-specificity hints for imports. Never treat a merchant refund as spending."""
+    text = (narration or "")[:1000]
+    if kind == "income":
+        return (
+            "refund" if re.search(r"\b(?:refund(?:ed)?|cashback|reversal)\b", text, re.I) else None
+        )
+    return next((slug for slug, pattern in _BRAND_PATTERNS if pattern.search(text)), None)
 
 
 def category_text(merchant: str | None, narration: str | None) -> str:
@@ -99,10 +133,12 @@ async def pick_categories(
     remaining = []
     for row, merchant in wanted:
         category_id = merchant_rules.get(row.kind, {}).get(merchant_key(merchant or ""))
-        if category_id is None:
-            remaining.append(row)
-        else:
+        if category_id is not None:
             choices[row.position] = CategoryChoice(category_id, "rule")
+        elif row.local_slug and (matched := ids.get((row.kind, row.local_slug))):
+            choices[row.position] = CategoryChoice(matched, "keyword")
+        else:
+            remaining.append(row)
     await _guess_categories(remaining, visible, ids, categorizer, choices)
     return choices
 
@@ -127,7 +163,7 @@ async def _guess_categories(
         choices.update((row.position, fallback(row)) for row in remaining)
         return
     for row in remaining:
-        choices[row.position] = other(row)
+        choices[row.position] = fallback(row)
     candidates = [row for row in remaining if row.text]
     pending = iter(
         candidates[start : start + _BATCH_SIZE] for start in range(0, len(candidates), _BATCH_SIZE)
