@@ -12,23 +12,23 @@
   },
   "dependencies": {
     "@moneymoney/contracts": "*",
-    "@tanstack/react-query": "^5.104.5",
-    "lucide-react": "*",
-    "next": "16.4.6",
+    "@tanstack/react-query": "^5.108.7",
+    "lucide-react": "^1.89.0",
+    "next": "16.5.1",
     "openapi-fetch": "^0.17.0",
     "pdfjs-dist": "^6.5.438",
-    "react": "19.3.0",
-    "react-dom": "19.3.0"
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
   },
   "devDependencies": {
-    "@playwright/test": "^1.65.1",
+    "@playwright/test": "^1.65.2",
     "@tailwindcss/postcss": "^4",
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^9",
-    "eslint-config-next": "16.4.6",
-    "tailwindcss": "^4",
+    "eslint-config-next": "16.5.1",
+    "tailwindcss": "^4.3.5",
     "typescript": "^5"
   }
 }
