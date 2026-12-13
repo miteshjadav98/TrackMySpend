@@ -85,4 +85,4 @@ infrastructure
 **/logs
 **/test-results
 **/playwright-report
-**/tests/fixtures
+**/tests
